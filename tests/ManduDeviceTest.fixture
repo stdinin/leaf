@@ -1,2 +1,52 @@
-base64: invalid input
-��$j
+package studio.leaf.reader;
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.util.Log;
+import java.io.*;
+import java.util.*;
+import org.json.*;
+
+final class ManduDeviceTest {
+    private static final String TAG="ManduDevice";
+    static void run(Main a){
+        File file=new File(a.getFilesDir(),"fixture.md");
+        if(!file.isFile())return;
+        a.screen.postDelayed(()->{
+            Intent fixture=new Intent().setData(Uri.fromFile(file));
+            a.onActivityResult(Main.MANDU_MARKS,Activity.RESULT_OK,fixture);
+            a.worker.execute(()->{
+                try{
+                    List<ManduMarks.Entry> parsed;
+                    try(InputStream in=new FileInputStream(file)){parsed=ManduMarks.read(in);}
+                    require(marks(a)==118,"file picker path did not persist all marks");
+                    String again;
+                    try(InputStream in=new FileInputStream(file)){again=a.manduImport.load(in);}
+                    require(marks(a)==118&&again.contains("跳过重复 118"),"repeat imported duplicates");
+                    ManduMarks.Entry selected=parsed.get(0);
+                    int matches=0;
+                    for(ManduMarks.Entry row:parsed)if(ManduMarks.key(row.url).equals(ManduMarks.key(selected.url)))matches++;
+                    JSONObject derived=new JSONObject().put("title",selected.title).put("url",a.normalize(selected.url))
+                        .put("html","<p>"+Main.escape(selected.note.getString("text"))+"</p>").put("images",new JSONArray());
+                    require(a.autoArchive(null,derived,"",""),"could not save actual body");
+                    JSONArray linked=new JSONArray(a.field("marks",derived.getString("localId")));
+                    require(linked.length()==matches&&marks(a)==118,"attachment changed marks count");
+                    int placeholders=0;
+                    for(File d:a.items())if(new JSONObject(Main.read(new File(d,"meta"))).optBoolean(ManduMarks.EXCERPTS))placeholders++;
+                    require(placeholders==33,"expected body to replace the corresponding placeholder");
+                    ByteArrayOutputStream zip=new ByteArrayOutputStream();
+                    a.backup(zip);
+                    a.restore(new ByteArrayInputStream(zip.toByteArray()));
+                    require(marks(a)==118,"backup restoration duplicated or lost notes");
+                    Log.i(TAG,"PASS picker, 118 marks, repeat, attach "+matches+" notes, backup restore");
+                }catch(Exception|AssertionError e){Log.e(TAG,"FAIL import",e);}
+            });
+        },700);
+    }
+    static int marks(Main value)throws Exception{
+        int n=0;
+        for(File d:value.items())n+=new JSONArray(value.prefs.getString("marks"+d.getName(),"[]")).length();
+        return n;
+    }
+    static void require(boolean ok,String msg){if(!ok)throw new IllegalStateException(msg);}
+}
