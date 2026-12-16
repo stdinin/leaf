@@ -1,2 +1,22 @@
-base64: invalid input
-��$j
+package studio.leaf.reader;
+import java.io.*;
+import java.util.*;
+import java.util.zip.*;
+import java.nio.file.*;
+public class ArchiveCheck {
+ public static void main(String[] args)throws Exception{
+  File temp=Files.createTempDirectory("leafcheck").toFile(),d=new File(temp,"123");d.mkdir();
+  for(String s:new String[]{"body","meta","i0","links","original"})Files.write(new File(d,s).toPath(),s.getBytes());
+  Map<String,String> props=new HashMap<>();props.put("123","划线+笔记");
+  ByteArrayOutputStream stream=new ByteArrayOutputStream();
+  Archive.backup(stream,new File[]{d},props);byte[] bytes=stream.toByteArray();
+  File a=Archive.unpack(new ByteArrayInputStream(bytes),new File(temp,"in"))[0];
+  for(File f:d.listFiles())if(!Arrays.equals(Files.readAllBytes(f.toPath()),Files.readAllBytes(new File(a,f.getName()).toPath())))throw new AssertionError();
+  if(!new String(Files.readAllBytes(new File(a,"prefs").toPath()),"UTF-8").equals("划线+笔记"))throw new AssertionError();
+  try{Archive.unpack(new ByteArrayInputStream(bytes,0,bytes.length/3),new File(temp,"short"));throw new AssertionError();}catch(IOException ok){}
+  ByteArrayOutputStream bad=new ByteArrayOutputStream();
+  try(ZipOutputStream z=new ZipOutputStream(bad)){Archive.put(z,"Leaf-3","1".getBytes());Archive.put(z,"../outside",new byte[2]);}
+  try{Archive.unpack(new ByteArrayInputStream(bad.toByteArray()),new File(temp,"bad"));throw new AssertionError();}catch(IOException ok){}
+  System.out.println("PASS backup, restore, marks, image, truncation, path validation");
+ }
+}
