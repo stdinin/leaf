@@ -1,1 +1,1 @@
-base64: invalid input
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:pathData="M12,21A9,9 0,1 1,21,12Q21,16 16,16Q13,16 14,19Q15,21 12,21 M6,11h.5 M10,7h.5 M15,7h.5 M18,11h.5" android:strokeColor="#111111" android:strokeLineCap="square" android:strokeLineJoin="round" android:strokeWidth="2"/></vector>
