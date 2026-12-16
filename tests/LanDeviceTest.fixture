@@ -1,2 +1,105 @@
-base64: invalid input
-��$j
+package studio.leaf.reader;
+
+import android.util.Log;
+import java.io.*;
+import java.net.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.json.*;
+
+/** Runs the real Android TLS transport against two synthetic shelves on one emulator. */
+final class LanDeviceTest {
+    private static final String TAG="LeafLanTest";
+    private static final class TestShelf implements LanSync.Exchange {
+        final File folder,backup;
+        final Map<String,Object> state=new HashMap<>();
+        final BlockingQueue<String> pairing=new LinkedBlockingQueue<>();
+        TestShelf(File parent,String name,String own)throws Exception{
+            folder=new File(parent,name);backup=new File(parent,name+"-backup");
+            File article=new File(folder,"500");
+            if(!article.mkdirs())throw new IOException();
+            Main.write(new File(article,"meta"),new JSONObject().put("title",own)
+                .put("url","https://book.example/"+own).toString());
+            Main.write(new File(article,"body"),"<p>"+own+" offline content</p>");
+            state.put("marks500","[{\"text\":\""+own+" note\"}]");
+        }
+
+        int count(){return Objects.requireNonNull(folder.listFiles()).length;}
+
+        @Override public LanSync.Identity identity()throws Exception{return LanIdentity.load();}
+        @Override public void makeBackup(File file)throws Exception{
+            Map<String,String> states=new HashMap<>();
+            File[] articles=Objects.requireNonNull(folder.listFiles());
+            for(File dir:articles)states.put(dir.getName(),ShelfMerge.properties(state,dir.getName()).toString());
+            Archive.backup(new FileOutputStream(file),articles,states);
+        }
+
+        @Override public ShelfMerge.Plan prepare(InputStream file,File stage)throws Exception{
+            return ShelfMerge.prepare(Archive.unpack(file,stage),folder,state,s->s);
+        }
+
+        @Override public void apply(ShelfMerge.Plan plan,File archive)throws Exception{
+            LanSync.preserveBackup(archive,backup);
+            plan.apply(values->{
+                for(Map.Entry<String,JSONObject> row:values.entrySet()){
+                    for(String key:ShelfMerge.FIELDS)if(row.getValue().has(key))
+                        state.put(key+row.getKey(),row.getValue().get(key));
+                }
+                return true;
+            });
+        }
+
+        @Override public void status(String msg,String code){
+            if(code!=null)pairing.offer(code);
+        }
+    }
+
+    static void run(Main app){
+        ExecutorService test=Executors.newCachedThreadPool();
+        test.execute(()->{
+            File root=new File(app.getFilesDir(),"test-"+UUID.randomUUID());
+            LanSync activeHost=null;
+            try{
+                TestShelf a=new TestShelf(root,"a","first"),b=new TestShelf(root,"b","second");
+                InetAddress address=LanSync.localAddresses().get(0);
+                for(int iteration=0;iteration<2;iteration++){
+                    LanSync server=new LanSync(a,new File(root,"server-"+iteration));
+                    activeHost=server;
+                    Future<String> first=test.submit(()->server.run(address,null));
+                    String code=a.pairing.poll(40,TimeUnit.SECONDS);
+                    if(code==null){
+                        if(first.isDone())first.get();
+                        throw new AssertionError("host did not create a code");
+                    }
+                    LanSync.Pair pairing=LanSync.Pair.parse(code);
+                    if(iteration==0){
+                        byte[] pin=pairing.pin.clone();pin[0]^=1;
+                        LanSync.Pair forged=new LanSync.Pair(pairing.address,pairing.port,pairing.token,pin);
+                        try{
+                            new LanSync(b,new File(root,"bad-pin")).run(null,forged);
+                            throw new AssertionError("mismatched pin accepted");
+                        }catch(javax.net.ssl.SSLException expected){}
+                        if(a.count()!=1||b.count()!=1)throw new AssertionError("unpaired session changed shelf");
+                    }
+                    LanSync client=new LanSync(b,new File(root,"client-"+iteration));
+                    Future<String> second=test.submit(()->client.run(null,pairing));
+                    String serverReport=first.get(40,TimeUnit.SECONDS);
+                    String clientReport=second.get(40,TimeUnit.SECONDS);
+                    if(a.count()!=2||b.count()!=2||!serverReport.contains("对方")||!clientReport.contains("对方"))
+                        throw new AssertionError(serverReport+" / "+clientReport);
+                    if(iteration==1&&!serverReport.contains("新增 0 篇，合并 0 篇"))
+                        throw new AssertionError("repeated sync changed the shelf");
+                    if(LanSync.backups(a.backup).length!=iteration+1||LanSync.backups(b.backup).length!=iteration+1)
+                        throw new AssertionError("local snapshot missing");
+                }
+                Log.i(TAG,"PASS real Android TLS, reject wrong pin, bidirectional transfer, pre-sync backups and repeat");
+            }catch(Throwable problem){
+                Log.e(TAG,"FAIL LAN integration",problem);
+            }finally{
+                if(activeHost!=null)activeHost.close();
+                test.shutdownNow();
+                Main.remove(root);
+            }
+        });
+    }
+}
