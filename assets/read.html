@@ -1,1 +1,39 @@
-base64: invalid input
+<!doctype html><html lang="zh-CN"><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; script-src 'nonce-{{KEY}}'">
+<style>
+@font-face{font-family:Song;src:url(Regular.ttf);font-weight:400;font-display:swap}
+@font-face{font-family:Song;src:url(Bold.ttf);font-weight:700;font-display:swap}
+html{font:20px/1.62 Song,serif;color:#090909;background:white;--gap:25px}
+body{margin:0 auto;padding:12px var(--gap) 24px;max-width:670px;overflow-wrap:anywhere;text-align:justify}
+h1,h2,h3,h4,h5,h6{line-height:1.5;margin:1.3em 0 .65em;scroll-margin:18px;text-align:left}
+h1{font-size:1.18rem}h2{font-size:1.1rem}h3,h4,h5,h6{font-size:1rem}
+#headline{margin:0 0 16px;padding-left:30px;font-size:1.15rem}
+html.reader-clean #headline{padding-left:0}
+@media(min-width:760px){body{max-width:var(--tablet-width,820px);padding-left:max(32px,var(--gap));padding-right:max(32px,var(--gap))}}
+#info{font-size:.98rem;margin-bottom:1.1em;text-align:left}article{margin-top:0}
+img{display:block;max-width:100%;height:auto;margin:18px auto}figure{margin:0}
+figcaption{font-size:.8em;color:#888;text-align:center}
+blockquote{margin:1em 0;padding:4px 14px;border-left:3px solid #8887;color:inherit;background:#8881}
+pre,table{overflow:auto;display:block;font-size:.85rem;padding:10px;border-collapse:collapse;text-align:left}
+pre,code{background:#8881;font-family:monospace}code{font-size:.9em}pre code{background:none}
+td,th{border:1px solid #8885;padding:6px}p{margin:1.1em 0}article>p:first-child{margin-top:0}
+b,strong{font-weight:700}em,i{font-style:italic}
+sup[data-note]{color:#45749a;cursor:pointer}a{color:inherit;text-decoration:underline;text-underline-offset:3px}sup,sub{line-height:0;font-size:.7em}
+.note-link{color:#45749a;text-decoration:none}
+mjx-container[display=true],.formula{display:block;overflow-x:auto;overflow-y:hidden;text-align:center;padding:.25em 0}
+mjx-container svg{max-width:none}mark{background:#ffdf7a99;color:inherit}
+.focusRef{background:#ffd67870}
+html.night{color:#dedede}html.night img{opacity:.9}
+
+html[data-style=plain] article :not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(sup):not(sub):not(code):not(pre){font-size:inherit!important;text-align:inherit!important}
+html[data-style=source]:not(.night) article [data-colored]{color:var(--ink,inherit);background:var(--wash,transparent)}
+html[data-style=source] article [data-indent]{text-indent:2em}
+mark.annotated{border-bottom:1px dashed #bb7c25}
+.leaf-tool{display:block;margin:12px 0 -10px auto;background:transparent;border:0;color:inherit;font:13px system-ui;padding:8px 10px;opacity:.75}
+table{white-space:normal}th,td{min-width:4em}table img{min-width:2em}
+@media print{#chapter-ui,.leaf-tool,body>div:not(#info){display:none!important}html{color:black!important;background:white!important}body{padding:0}table,pre{max-width:100%;page-break-inside:avoid}}
+pre .keyword{color:#8651ae;font-weight:bold}pre .comment{color:#7d828a}pre .string{color:#11705b}pre .number{color:#ae542b}
+.night pre .keyword{color:#d3a1ff}.night pre .string{color:#83d7b5}.night pre .number{color:#f0af8f}
+pre{clear:both}
+</style>
+<h1 id="headline">{{TITLE}}</h1><div id="info">{{INFO}}</div><article id="article">{{HTML}}</article>
+<script nonce="{{KEY}}">{{JS}}</script></html>
