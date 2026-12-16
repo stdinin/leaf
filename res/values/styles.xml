@@ -1,1 +1,2 @@
-base64: invalid input
+<resources><color name="launch">#FFFFFF</color><style name="LeafTheme" parent="@android:style/Theme.Material.Light.NoActionBar"><item name="android:windowFullscreen">false</item><item name="android:colorAccent">#F38131</item><item name="android:fontFamily">sans</item><item name="android:windowBackground">@color/launch</item></style><style name="LeafDark" parent="@android:style/Theme.Material.NoActionBar"><item name="android:windowFullscreen">false</item><item name="android:colorAccent">#F38131</item><item name="android:fontFamily">sans</item><item name="android:windowBackground">#141414</item></style></resources>
+
