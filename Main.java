@@ -287,7 +287,7 @@ public class Main extends Activity {
         s=m.optString("preview");if(!s.isEmpty())return s;
         try{return Html.fromHtml(read(new File(d,"body")).replaceAll("(?i)<img[^>]*>",""),0).toString().trim().replaceAll("\\s+"," ");}catch(Exception e){return "";}
     }
-    String[] filters={"全部","待读","已读","收藏","最近阅读"};
+    String[] filters={"全部","待读","已读","收藏","最近阅读","问题文章"};
     String[] sorts={"按收藏／导入时间","按阅读时间","按文章标题","按文章字数"};
     File[] items(){File[] ds=shelf.listFiles(f->f.getName().matches("[0-9]+"));return ds==null?new File[0]:ds;}
     void choose(int i){mode=i;offset=0;tag="";category="";query="";marked=false;home();}
@@ -360,10 +360,15 @@ public class Main extends Activity {
             }
         }
         ArrayList<String> todo=new ArrayList<>();
-        for(String u:queued)if(Zhihu.canonical(u)==null&&!checkStatus(u).startsWith("待处理 · "))todo.add(u);
+        for(String u:queued){
+            String st=checkStatus(u);
+            if(Zhihu.canonical(u)==null&&!st.startsWith("待处理 · ")&&!PendingImport.isPermanentFailure(st))todo.add(u);
+        }
         if(!todo.isEmpty()){pendingJob=new PendingImport(this,todo);pendingJob.start();}
     }
+    String replaceId="";
     void home(){
+        replaceId="";
         schedulePending();
         stopReview();reset();reading=null;
         if(syncOnReturn&&active){syncOnReturn=false;screen.post(()->startSync(false,flag("zhResume","")?Zhihu.DIRECT:Zhihu.ROOT));}
@@ -421,7 +426,7 @@ public class Main extends Activity {
             for(File d:all)try{
                 String id=d.getName();ShelfIndex.MetaCache.Entry cached=metaCache.get(d);JSONObject m=cached.meta();
                 if(!contains("cat",id,category)||!contains("tag",id,tag))continue;
-                if((mode==1&&flag("done",id))||(mode==2&&!flag("done",id))||(mode==3&&!flag("star",id))||(mode==4&&!prefs.contains("seen"+id)))continue;
+                if((mode==1&&flag("done",id))||(mode==2&&!flag("done",id))||(mode==3&&!flag("star",id))||(mode==4&&!prefs.contains("seen"+id))||(mode==5&&m.optInt("missing")<=0&&!m.optBoolean(ManduMarks.EXCERPTS)&&!m.optBoolean("syncVariant")))continue;
                 String marks=field("marks",id);
                 if(marked&&(marks.isEmpty()||marks.equals("[]")))continue;
                 if(!qTerms.isEmpty()&&!hit.contains(id)&&!Search.matchesAll(title(m,id)+" "+m.optString("source")+" "+field("summary",id)+" "+field("cat",id)+" "+field("tag",id)+" "+markText(marks),qTerms))continue;
@@ -495,11 +500,14 @@ public class Main extends Activity {
         String id=d.getName();
         LinearLayout row=stack(false);row.setPadding(dp(11),dp(5),dp(11),dp(7));
         long collected=prefs.getLong("collectAt"+id,0);
-        boolean dayOnly=collected>0&&flag("collectDay",id);
-        String when=formatArticleTime(articleTime(d,m),dayOnly?"MM-dd":"MM-dd HH:mm");
-        if(Zhihu.canonical(m.optString("url"))!=null)when=(collected>0?"收藏 ":"导入 ")+when;
+        boolean approx=collected>0&&flag("collectApprox",id);
+        boolean dayOnly=collected>0&&!approx&&flag("collectDay",id);
+        long shownTime=approx?(m.optLong("importedAt",0)>0?m.optLong("importedAt",0):(id.equals("1")?d.lastModified():Long.parseLong(id))):articleTime(d,m);
+        String when=formatArticleTime(shownTime,dayOnly?"MM-dd":"MM-dd HH:mm");
+        if(Zhihu.canonical(m.optString("url"))!=null)when=(collected>0&&!approx?"收藏 ":"导入 ")+when;
         LinearLayout meta=stack(true);
         String extra=flag("star",id)?"★  ":"";
+        if(m.optBoolean(ManduMarks.EXCERPTS))extra+="仅批注  ";
         if(m.optBoolean("syncVariant")){
             long syncAt=m.optLong("syncAt",0);
             extra+=(syncAt>0?"同步版本 "+formatArticleTime(syncAt,"MM-dd HH:mm"):"同步版本")+"  ";
@@ -538,12 +546,25 @@ public class Main extends Activity {
     }
     void offlineInfo(){
         worker.execute(()->{
-            int ok=0,missing=0;
-            for(File d:items())try{JSONObject m=metaCache.get(d).meta();if(m.optInt("missing")>0)missing++;else ok++;}catch(Exception ignored){}
-            final int total=ok+missing,miss=missing;
+            int ok=0,missing=0,excerpts=0,conflicts=0;
+            for(File d:items())try{
+                JSONObject m=metaCache.get(d).meta();
+                if(m.optInt("missing")>0)missing++;else ok++;
+                if(m.optBoolean(ManduMarks.EXCERPTS))excerpts++;
+                if(m.optBoolean("syncVariant"))conflicts++;
+            }catch(Exception ignored){}
+            final int total=ok+missing,miss=missing,ex=excerpts,conf=conflicts,issues=miss+ex+conf;
             runOnUiThread(()->{
                 if(isDestroyed())return;
-                dialogBuilder().setTitle("本地离线状态").setMessage("已保存 "+total+" 篇文章，"+miss+" 篇有图片缺失。\n\n网页登录信息保存在此设备。").setNeutralButton("局域网同步",(d,k)->lanMenu()).setPositiveButton("完成",null).show();
+                StringBuilder msg=new StringBuilder("已保存 "+total+" 篇文章，"+miss+" 篇有图片缺失");
+                if(ex>0)msg.append("，").append(ex).append(" 篇仅批注占位");
+                if(conf>0)msg.append("，").append(conf).append(" 篇同步冲突副本");
+                msg.append("。\n\n网页登录信息保存在此设备。");
+                AlertDialog.Builder b=dialogBuilder().setTitle("本地离线状态").setMessage(msg.toString())
+                    .setNeutralButton("局域网同步",(d,k)->lanMenu()).setPositiveButton("完成",null);
+                if(miss>0)b.setNegativeButton("一键补图（"+miss+" 篇）",(d,k)->retryAllMissingImages());
+                else if(issues>0)b.setNegativeButton("查看问题文章",(d,k)->choose(5));
+                b.show();
             });
         });
     }
@@ -559,11 +580,14 @@ public class Main extends Activity {
     void options(File d,JSONObject m){
         String id=d.getName(),url=m.optString("url");
         ArrayList<String> actionList=new ArrayList<>(Arrays.asList(flag("star",id)?"取消收藏":"收藏",flag("done",id)?"标为待读":"标为已读","分类","标签","撰写摘要","修改标题","原网页","复制链接","分享文章","阅读设置","移入回收站","导出文章和标注","重试缺失图片","恢复编辑前原文"));
+        final int repickIdx=!url.isEmpty()?actionList.size():-1;
+        if(repickIdx>=0)actionList.add("打开原网页重新选区替换");
         final int zhRepairIdx=Zhihu.repairable(url)?actionList.size():-1;
         if(zhRepairIdx>=0)actionList.add("重新提取知乎正文");
         final int keepVariantIdx=m.optBoolean("syncVariant")?actionList.size():-1;
         if(keepVariantIdx>=0)actionList.add("确认保留此版（取消同步标记）");
         menu(title(m,id),actionList.toArray(new String[0]),w->{
+            if(w==repickIdx){replaceId=id;browse(url);note("选区或点保存将原位替换正文，保留原标注与标签");return;}
             if(w==zhRepairIdx){repairZh(d,true);return;}
             if(w==keepVariantIdx){
                 try{
@@ -782,7 +806,7 @@ public class Main extends Activity {
         String when=prefs.getLong("zhTime",0)==0?"":new SimpleDateFormat("MM-dd HH:mm",Locale.CHINA).format(new Date(prefs.getLong("zhTime",0)))+"  ";
         String result=running?stateLabel:when+field("zhResult","");
         if(!running&&!field("zhRepairReport","").isEmpty())result+=(result.isEmpty()?"":"\n")+"正文核对 · "+field("zhRepairReport","");
-        String[] labels={"登录知乎并开启自动导入",running?(sync.repairOnly?"暂停核对正文":"暂停本次导入"):Zhihu.isPaused(prefs)?"继续导入我的收藏":"立即导入我的收藏","每次打开自动导入　"+(auto?"已开启":"已关闭"),"知乎电脑模式　"+(desktop?"已开启":"已关闭"),"打开我的收藏夹","查看已导入文章","查看待读链接","批量导入待读知乎 · "+pendingZh()+" 条","重试未成功的知乎链接","重置知乎已导入记录"};
+        String[] labels={"登录知乎并开启自动导入",running?(sync.repairOnly?"暂停核对正文":"暂停本次导入"):Zhihu.isPaused(prefs)?"继续导入我的收藏":"立即导入我的收藏","每次打开自动导入　"+(auto?"已开启":"已关闭"),"知乎电脑模式　"+(desktop?"已开启":"已关闭"),"打开我的收藏夹","查看已导入文章","查看待读链接","批量导入待读知乎 · "+pendingZh()+" 条","重试未成功的知乎链接","按链接清单校准收藏顺序","重置知乎已导入记录"};
         LinearLayout panel=stack(false);pad(panel,20,8);
         TextView title=label("知乎收藏",19,INK,true);pad(title,2,8);panel.addView(title);
         if(!result.isEmpty()){TextView report=label(result,13,MUTED,false);pad(report,2,5);panel.addView(report);}
@@ -823,6 +847,9 @@ public class Main extends Activity {
                     if(failed.isEmpty())note("暂无失败记录");else{Zhihu.setPaused(prefs,false);startDirect(failed);}
                 }
                 if(k==9){
+                    dialogBuilder().setTitle("按链接清单校准收藏顺序").setMessage("选择一个按收藏倒序排列（第 1 行最新、越往后越早）的 UTF-8 链接文本，拾页将按该顺序重排已匹配的书架文章，后续新收藏也会自动排在最前。").setPositiveButton("选择文本",(a,w)->filePicker(CALIBRATE_ORDER,"","*/*")).setNegativeButton("取消",null).show();
+                }
+                if(k==10){
                     dialogBuilder().setTitle("重置知乎已导入记录").setMessage("清空已导入的知乎去重记录，允许重新导入曾永久删除的文章。书架上已有文章仍会自动跳过，不会重复创建。").setPositiveButton("重置",(a,w)->{
                         int n=Zhihu.clearSeen(prefs);note("已重置 "+n+" 条知乎去重记录");
                     }).setNegativeButton("取消",null).show();
@@ -879,7 +906,11 @@ public class Main extends Activity {
             SharedPreferences.Editor state=prefs.edit().putBoolean("zhSeen"+key,true).putString("cat"+id,Zhihu.CATEGORY)
                 .putString("tag"+id,tag.substring(0,Math.min(tag.length(),120))).putBoolean("star"+id,true);
             long collected=prefs.getLong("zhCollectAt"+key,0);
-            if(collected>0)state.putLong("collectAt"+id,collected).putBoolean("collectDay"+id,flag("zhCollectDay",key));
+            if(collected>0){
+                state.putLong("collectAt"+id,collected).putBoolean("collectDay"+id,flag("zhCollectDay",key));
+                if(flag("zhCollectApprox",key))state.putBoolean("collectApprox"+id,true);
+                else state.remove("collectApprox"+id);
+            }
             state.apply();
             }
             manduImport.attach(dest,url);
@@ -905,7 +936,7 @@ public class Main extends Activity {
                     File image=new File(d,"i"+i);if(image.exists())continue;
                     if(i>=400||budget<=0){missed+=urls.length()-i;break;}
                     try{
-                        download(urls.getString(i),article.getString("url"),ua,temp,Math.min(16L<<20,budget));
+                        downloadWithRetry(urls.getString(i),article.getString("url"),ua,temp,Math.min(16L<<20,budget));
                         if(lanJob!=null)return;
                         if(!temp.renameTo(image))throw new IOException();
                         budget-=image.length();
@@ -980,10 +1011,15 @@ public class Main extends Activity {
         Uri u=Uri.parse(address);
         String host=u.getHost();
         if(host==null)return address;
-        if(host.equals("www.zhihu.com")||host.equals("zhuanlan.zhihu.com")){
-            String path=u.getPath();
+        String lowerHost=host.toLowerCase(Locale.ROOT);
+        String path=u.getPath();
+        if(lowerHost.equals("www.zhihu.com")||lowerHost.equals("zhuanlan.zhihu.com")){
             if(path!=null&&path.matches("/(question/[0-9]+(/answer/[0-9]+)?|pin/[0-9]+|p/[0-9]+|tardis/zm/art/[0-9]+)/?"))
-                return host+path.replaceFirst("/$","");
+                return lowerHost+path.replaceFirst("/$","");
+        }
+        if(PendingImport.hostIs(lowerHost,"xiaohongshu.com")&&path!=null){
+            String p=path.replaceFirst("/+$","");
+            if(p.matches("/(discovery/item|explore)/[\\w-]+"))return "xhs"+p.substring(p.lastIndexOf('/'));
         }
         return address;
     }
@@ -992,7 +1028,11 @@ public class Main extends Activity {
         try{JSONArray a=new JSONArray(field("pending",""));for(int i=0;i<a.length();i++)rows.add(a.getString(i));}catch(Exception ignored){}
         return rows;
     }
-    void storeLinks(Collection<String> rows){pendingZhCount=-1;prefs.edit().putString("pending",new JSONArray(rows).toString()).apply();if(sync==null)syncState("");}
+    void storeLinks(Collection<String> rows){
+        LinkedHashMap<String,String> dedup=new LinkedHashMap<>();
+        for(String s:rows)if(s!=null&&!s.isEmpty())dedup.putIfAbsent(linkKey(s),s);
+        pendingZhCount=-1;prefs.edit().putString("pending",new JSONArray(dedup.values()).toString()).apply();if(sync==null)syncState("");
+    }
     void enqueue(List<String> input){
         LinkedHashMap<String,String> all=new LinkedHashMap<>();
         for(String s:links())all.put(linkKey(s),s);
@@ -1072,6 +1112,8 @@ public class Main extends Activity {
         EditText filter=new EditText(this);filter.setHint("筛选域名或网址");filter.setSingleLine();body.addView(filter);
         ListView list=new ListView(this);body.addView(list,MATCH,dp(365));
         ArrayList<String> shown=new ArrayList<>(all);
+        int deadCount=0;
+        for(String u:all)if(PendingImport.isPermanentFailure(checkStatus(u)))deadCount++;
         if(pendingJob!=null){
             TextView togglePending=action(pendingJob.isPaused()?"继续自动保存待读":"暂停自动保存待读",()->{
                 if(pendingJob==null)return;
@@ -1079,12 +1121,27 @@ public class Main extends Activity {
             });
             body.addView(togglePending,0);
         }
+        final int deadTotal=deadCount;
         AlertDialog dlg=dialogBuilder().setNeutralButton("重试筛选项",(a,k)->{
             SharedPreferences.Editor edit=prefs.edit();
             for(String u:shown){edit.remove(reviewKey(u));String zh=Zhihu.canonical(u);if(zh!=null)edit.remove("zhFailed"+Zhihu.identity(zh));}
             edit.apply();Zhihu.setPaused(prefs,false);checkQueuedZh=true;
             if(pendingJob!=null&&pendingJob.isPaused())pendingJob.resume();else schedulePending();
         }).setTitle("待读链接 · "+all.size()).setView(body).setNegativeButton("关闭",null).setPositiveButton("导入 TXT",(a,k)->pickLinks()).create();
+        if(deadTotal>0){
+            TextView cleanDead=action("清理已失效条目（"+deadTotal+" 条）",()->dialogBuilder().setTitle("清理已失效待读").setMessage("将移除 "+deadTotal+" 条已确认失效（404 / 已删除 / 仅限 App 查看）的待读链接，不影响书架已存文章与批注。").setPositiveButton("清理",(a,k)->{
+                SharedPreferences.Editor edit=prefs.edit();
+                ArrayList<String> keep=new ArrayList<>();int removed=0;
+                for(String u:links()){
+                    if(PendingImport.isPermanentFailure(checkStatus(u))){
+                        edit.remove(reviewKey(u));String zh=Zhihu.canonical(u);if(zh!=null)edit.remove("zhFailed"+Zhihu.identity(zh));removed++;
+                    }else keep.add(u);
+                }
+                edit.apply();storeLinks(keep);note("已清理 "+removed+" 条失效链接");
+                if(keep.isEmpty())dlg.dismiss();
+            }).setNegativeButton("取消",null).show());
+            body.addView(cleanDead,pendingJob!=null?1:0);
+        }
         BaseAdapter adapter=new BaseAdapter(){
             public int getCount(){return shown.size();}
             public Object getItem(int i){return shown.get(i);}
@@ -1211,7 +1268,7 @@ public class Main extends Activity {
         field.setSingleLine();field.setImeOptions(EditorInfo.IME_ACTION_GO);
         field.setText(value);field.selectAll();
         AlertDialog dialog=dialogBuilder().setTitle("添加文章").setView(field)
-            .setPositiveButton("添加",null).setNegativeButton("取消",null).create();
+            .setPositiveButton("打开网页",null).setNeutralButton("自动抓取",null).setNegativeButton("取消",null).create();
         dialog.getWindow().setSoftInputMode(5);dialog.show();field.requestFocus();
         dialog.getButton(-1).setOnClickListener(v->{
             String s=field.getText().toString().trim();
@@ -1222,6 +1279,17 @@ public class Main extends Activity {
             if(!s.contains("://"))s="https://"+s;
             if(!valid(s)){field.setError("请输入有效的 HTTPS 网址");return;}
             dialog.dismiss();openOrImport(s);
+        });
+        dialog.getButton(-3).setOnClickListener(v->{
+            String s=field.getText().toString().trim();
+            ArrayList<String> batch=urlsIn(s);
+            if(batch.isEmpty()){
+                Matcher match=LINK.matcher(s);s=match.find()?match.group():s;
+                s=s.replaceFirst("(?i)^http://","https://");if(!s.contains("://"))s="https://"+s;
+                if(!valid(s)){field.setError("请输入有效的 HTTPS 网址");return;}
+                batch.add(s);
+            }
+            dialog.dismiss();routeLinks(batch);
         });
         field.setOnEditorActionListener((v,k,event)->{dialog.getButton(-1).performClick();return true;});
     }
@@ -1238,10 +1306,17 @@ public class Main extends Activity {
         pauseSync();reset();sourceURL=url;reviewBar=null;
         WebView v=makeWeb();v.getSettings().setDomStorageEnabled(true);
         if(Zhihu.site(url)&&prefs.getBoolean("zhDesktop",true))Zhihu.desktop(v);
+        else{
+            String h=Uri.parse(url).getHost();
+            if(h!=null&&(PendingImport.hostIs(h.toLowerCase(Locale.ROOT),"xiaohongshu.com")||PendingImport.hostIs(h.toLowerCase(Locale.ROOT),"xhslink.com"))){
+                v.getSettings().setUserAgentString(PendingImport.DESKTOP_UA);
+                v.getSettings().setUseWideViewPort(true);v.getSettings().setLoadWithOverviewMode(true);
+            }
+        }
         cookies.setAcceptThirdPartyCookies(v,prefs.getBoolean("third:"+Uri.parse(url).getHost(),flag("third","")));
         LinearLayout top=stack(true);pad(top,3,2);
         top.addView(button("back","返回列表",()->{if(!saving)home();}));
-        TextView host=action(Uri.parse(url).getHost(),()->{if(!saving)input(v.getUrl());});
+        TextView host=action((replaceId.isEmpty()?"":"替换正文 · ")+Uri.parse(url).getHost(),()->{if(!saving)input(v.getUrl());});
         host.setTextSize(13);host.setSingleLine();host.setEllipsize(TextUtils.TruncateAt.START);host.setTextColor(MUTED);
         stretch(top,host);
         LinearLayout tools=stack(true);
@@ -1356,7 +1431,9 @@ public class Main extends Activity {
                 if(data.optInt("length")<12&&data.getJSONArray("images").length()==0)throw new JSONException("empty");
                 data.put("url",url);
                 String duplicate="";
-                for(File d:items())try{JSONObject savedMeta=new JSONObject(read(new File(d,"meta")));if(!savedMeta.optBoolean(ManduMarks.EXCERPTS)&&linkKey(url).equals(linkKey(savedMeta.optString("url")))){duplicate="链接已收藏，本次将另存一份。\\n";break;}}catch(Exception ignored){}
+                if(!replaceId.isEmpty()&&new File(shelf,replaceId).isDirectory()){
+                    duplicate="将原位替换现有文章并保留原标注（旧正文将备份，可随时恢复）。\n";
+                }else for(File d:items())try{JSONObject savedMeta=new JSONObject(read(new File(d,"meta")));if(!savedMeta.optBoolean(ManduMarks.EXCERPTS)&&linkKey(url).equals(linkKey(savedMeta.optString("url")))){duplicate="链接已收藏，本次将另存一份。\n";break;}}catch(Exception ignored){}
                 String warning=duplicate+data.optString("warning")+data.optString("strategy")+"  ·  ";
                 String[] choices={"保存图文","仅保存文字"};
                 dialogBuilder().setTitle(data.optString("title"))
@@ -1371,9 +1448,11 @@ public class Main extends Activity {
         if(saving)return;
         pauseSync();saving=true;cancel=false;save.setText("停止");
         String ua=web.getSettings().getUserAgentString(), requested=sourceURL;
+        final String targetReplaceId=replaceId;
         worker.execute(()->{
-            String id=Long.toString(System.currentTimeMillis());
-            File tmp=new File(shelf,"tmp"+id),dest=new File(shelf,id);
+            boolean replacing=!targetReplaceId.isEmpty()&&new File(shelf,targetReplaceId).isDirectory();
+            String id=replacing?targetReplaceId:Long.toString(System.currentTimeMillis());
+            File tmp=new File(shelf,"tmp"+System.currentTimeMillis()+"-"+UUID.randomUUID().toString().substring(0,6)),dest=new File(shelf,id);
             try{
                 if(!tmp.mkdirs())throw new IOException();
                 String html=data.getString("html");
@@ -1389,24 +1468,36 @@ public class Main extends Activity {
                     try{
                         if(i>=400||remaining<=0){missing+=urls.length()-i;break;}
                         String link=urls.getString(i);
-                        try{download(link,data.getString("url"),ua,img,Math.min(remaining,16L<<20));}
-                        catch(IOException first){if(cancel||i>=12)throw first;Thread.sleep(220);download(link,data.getString("url"),ua,img,Math.min(remaining,16L<<20));}
+                        downloadWithRetry(link,data.getString("url"),ua,img,Math.min(remaining,16L<<20));
                         remaining-=img.length();
                     }catch(IOException ex){img.delete();missing++;}
                 }
                 if(cancel)throw new InterruptedException();
                 if(missing>0)write(new File(tmp,"links"),urls.toString());data.remove("html");data.remove("images");
                 data.put("missing",missing).put("date",new SimpleDateFormat("MM月dd日",Locale.CHINA).format(new Date()));
-                write(new File(tmp,"body"),html);write(new File(tmp,"meta"),data.toString());
-                if(!tmp.renameTo(dest))throw new IOException();
+                if(replacing){
+                    JSONObject oldMeta=new JSONObject(read(new File(dest,"meta")));
+                    if(oldMeta.has("importedAt"))data.put("importedAt",oldMeta.getLong("importedAt"));
+                    File oldBody=new File(dest,"body"),oldOrig=new File(dest,"original");
+                    if(!oldOrig.exists()&&oldBody.isFile())atomic(dest,"original",read(oldBody));
+                    File[] oldFiles=dest.listFiles();
+                    if(oldFiles!=null)for(File f:oldFiles)if(f.getName().matches("i[0-9]+")||f.getName().equals("links")||f.getName().equals("auto-images"))f.delete();
+                    File[] newFiles=tmp.listFiles();
+                    if(newFiles!=null)for(File f:newFiles)if(f.getName().matches("i[0-9]+")||f.getName().equals("links"))Files.move(f.toPath(),new File(dest,f.getName()).toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    atomic(dest,"body",html);atomic(dest,"meta",data.toString());
+                    new File(dest,"index").delete();remove(tmp);
+                }else{
+                    write(new File(tmp,"body"),html);write(new File(tmp,"meta"),data.toString());
+                    if(!tmp.renameTo(dest))throw new IOException();
+                }
                 manduImport.attach(dest,data.optString("url"),requested);
                 metaCache.invalidate(id);
                 String zh=Zhihu.canonical(data.optString("url"));
                 if(zh!=null)prefs.edit().putBoolean("zhSeen"+Zhihu.identity(zh),true).apply();
                 runOnUiThread(()->{
-                    saving=false;if(isDestroyed())return;query="";mode=0;marked=false;category="";tag="";offset=0;
+                    saving=false;replaceId="";if(isDestroyed())return;query="";mode=0;marked=false;category="";tag="";offset=0;
                     ArrayList<String> pending=links();if(pending.removeIf(s->linkKey(s).equals(linkKey(sourceURL))||linkKey(s).equals(linkKey(data.optString("url"))))){storeLinks(pending);prefs.edit().remove(reviewKey(sourceURL)).remove(reviewKey(data.optString("url"))).apply();}
-                    open(dest);schedulePending();note(data.optInt("missing")==0?"已保存到本机":"正文已保存，有 "+data.optInt("missing")+" 张图片未下载");
+                    open(dest);schedulePending();note(replacing?(data.optInt("missing")==0?"已原位替换正文，保留原标注":"已原位替换正文，有 "+data.optInt("missing")+" 张图片未下载"):(data.optInt("missing")==0?"已保存到本机":"正文已保存，有 "+data.optInt("missing")+" 张图片未下载"));
                 });
             }catch(Exception ex){
                 remove(tmp);
@@ -1449,7 +1540,8 @@ public class Main extends Activity {
                 if(code>=300&&code<400&&c.getHeaderField("Location")!=null){
                     u=new URL(u,c.getHeaderField("Location"));continue;
                 }
-                if(code!=200||c.getContentLengthLong()>max)throw new IOException();
+                if(code==404||code==410)throw new FileNotFoundException("HTTP "+code);
+                if(code!=200||c.getContentLengthLong()>max)throw new IOException("HTTP "+code);
                 try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(output)){
                     byte[] b=new byte[32768];int n;
                     while((n=in.read(b))!=-1){max-=n;if(cancel||Thread.currentThread().isInterrupted()||max<0)throw new IOException();out.write(b,0,n);}
@@ -1459,6 +1551,40 @@ public class Main extends Activity {
             }finally{c.disconnect();}
         }
         throw new IOException();
+    }
+    void downloadWithRetry(String address,String page,String ua,File output,long max)throws IOException{
+        IOException last=null;
+        long[] waits={350,1100};
+        for(int attempt=0;attempt<=waits.length;attempt++){
+            try{download(address,page,ua,output,max);return;}
+            catch(FileNotFoundException dead){
+                // Zhihu CDN fallback: _r.jpg -> _1440w.jpg -> _720w.jpg
+                if(address.contains("zhimg.com")&&address.contains("_r.")){
+                    for(String alt:new String[]{"_1440w.","_720w."}){
+                        try{download(address.replace("_r.",alt),page,ua,output,max);return;}catch(IOException ignored){}
+                    }
+                }
+                throw dead;
+            }catch(IOException err){
+                last=err;
+                if(cancel||Thread.currentThread().isInterrupted()||attempt==waits.length)throw err;
+                try{Thread.sleep(waits[attempt]);}catch(InterruptedException ie){Thread.currentThread().interrupt();throw err;}
+            }
+        }
+        if(last!=null)throw last;
+    }
+    static String tagSvgImages(File d,String html){
+        Matcher m=Pattern.compile("<img\\b[^>]*\\bsrc=\"(i[0-9]+)\"[^>]*>",Pattern.CASE_INSENSITIVE).matcher(html);
+        StringBuffer sb=new StringBuffer(html.length());
+        while(m.find()){
+            String tag=m.group(0),name=m.group(1);
+            if("image/svg+xml".equals(imageMime(new File(d,name)))&&!tag.contains("leaf-svg")){
+                tag=tag.replaceFirst("(?i)<img\\b","<img class=\"leaf-svg\"");
+            }
+            m.appendReplacement(sb,Matcher.quoteReplacement(tag));
+        }
+        m.appendTail(sb);
+        return sb.toString();
     }
     static String escape(String s){return TextUtils.htmlEncode(s);}
     void open(File d){
@@ -1473,7 +1599,7 @@ public class Main extends Activity {
                 .replace("{{JS}}",asset("outline.js")+"\n"+asset("notes.js")).replace("{{INFO}}",escape(info).replace("{","&#123;"))
                 .replace("<article id=\"article\">",m.optBoolean(ManduMarks.EXCERPTS)?"<article id=\"article\" data-excerpt>":"<article id=\"article\">")
                 .replace("{{TITLE}}",escape(title(m,d.getName())).replace("{","&#123;"))
-                .replace("{{HTML}}",read(new File(d,"body")));
+                .replace("{{HTML}}",tagSvgImages(d,read(new File(d,"body"))));
             byte[] page=html.getBytes(StandardCharsets.UTF_8);
             reset();reading=d.getName();immersive(getWindow());screen.requestApplyInsets();
             WebView v=makeWeb();
@@ -1717,14 +1843,15 @@ public class Main extends Activity {
             ()->web.evaluateJavascript("window.editArticle()",null),
             ()->edit("撰写摘要",field("summary",id),"记录文章要点",false,s->prefs.edit().putString("summary"+id,s).apply()),
             this::readAloud,this::findText,this::typography,this::appearanceMenu,()->exportMenu(d,m),
-            ()->menu("阅读模式",new String[]{"文章目录","在此处加书签","切换原文与统一排版","切换翻页与滚动","分类、标签、分享与管理","返回文章列表","进入全屏阅读",
+            ()->menu("阅读模式",new String[]{"文章目录","在此处加书签","切换原文与统一排版","切换翻页与滚动","分类、标签、分享与管理","重新选区替换正文","返回文章列表","进入全屏阅读",
                     flag("hideTabletList","")?"显示平板文章列表":"隐藏平板文章列表"},k->{
-                if(k==6)setReaderControls(false,true);
-                else if(k==7){
+                if(k==5){if(m.optString("url").isEmpty())note("本地示例没有原网页");else{replaceId=id;browse(m.optString("url"));note("选区或点保存将原位替换正文，保留原标注与标签");}}
+                else if(k==7)setReaderControls(false,true);
+                else if(k==8){
                     prefs.edit().putBoolean("hideTabletList",!flag("hideTabletList","")).apply();
                     updateTabletPanel();
                 }
-                else if(k==4)options(d,m);else if(k==5)home();else web.evaluateJavascript("window."+new String[]{"showOutline","addBookmark","switchStyle","pageMode"}[k]+"()",null);
+                else if(k==4)options(d,m);else if(k==6)home();else web.evaluateJavascript("window."+new String[]{"showOutline","addBookmark","switchStyle","pageMode"}[k]+"()",null);
             }),()->arrange(labels,order),
             ()->dialogBuilder().setMessage("移入回收站？可从侧栏恢复。").setNegativeButton("取消",null).setPositiveButton("移入",(x,y)->{reset();trash(d);home();}).show()
         };
@@ -1884,14 +2011,14 @@ public class Main extends Activity {
     volatile boolean busy;
     void filePicker(int what,String name,String mime){
         if(busy){note("正在处理上一项任务");return;}
-        boolean openDocument=what==RESTORE||what==MANDU_MARKS;
+        boolean openDocument=what==RESTORE||what==MANDU_MARKS||what==CALIBRATE_ORDER;
         Intent it=new Intent(openDocument?Intent.ACTION_OPEN_DOCUMENT:what==AUTO?Intent.ACTION_OPEN_DOCUMENT_TREE:Intent.ACTION_CREATE_DOCUMENT);
         if(what!=AUTO){it.addCategory(Intent.CATEGORY_OPENABLE);it.setType(mime);if(!openDocument)it.putExtra(Intent.EXTRA_TITLE,name);}
         else it.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION|Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         try{startActivityForResult(it,what);}catch(Exception e){note("此设备没有可用的文档选择器");}
     }
     volatile LanSync lanJob;
-    static final int LAN_BACKUP=91, MANDU_MARKS=92;
+    static final int LAN_BACKUP=91, MANDU_MARKS=92, CALIBRATE_ORDER=93;
 
     Nearby nearby;
     void lanMenu(){
@@ -2211,6 +2338,7 @@ public class Main extends Activity {
         if(code==LINKS){importLinks(data.getData());return;}
         Uri path=data.getData();
         if(code==MANDU_MARKS){importMandu(path);return;}
+        if(code==CALIBRATE_ORDER){calibrateOrderFromUri(path);return;}
         if(code==AUTO){
             try{getContentResolver().takePersistableUriPermission(path,data.getFlags()&3);
                 prefs.edit().putString("tree",path.toString()).remove("autoDay").apply();autoBackup();}
@@ -2481,27 +2609,108 @@ public class Main extends Activity {
             });
         });
     }
+    void calibrateOrderFromUri(Uri uri){
+        background(()->{
+            ArrayList<String> keys=new ArrayList<>();
+            Map<String,String> keyToZhId=new HashMap<>();
+            try(BufferedReader r=new BufferedReader(new InputStreamReader(getContentResolver().openInputStream(uri),StandardCharsets.UTF_8))){
+                int chars=0;
+                for(String s;(s=r.readLine())!=null;){
+                    chars+=s.length();if(chars>4000000)throw new IOException("文本超过 4 MB 限制");
+                    Matcher m=LINK.matcher(s);
+                    while(m.find()){
+                        if(keys.size()>=20000)throw new IOException("链接数量超过上限");
+                        String norm=normalize(m.group());
+                        String k=linkKey(norm);
+                        keys.add(k);
+                        String zh=Zhihu.canonical(norm);
+                        if(zh!=null)keyToZhId.putIfAbsent(k,Zhihu.identity(zh));
+                    }
+                }
+            }
+            if(keys.isEmpty())throw new IOException("未在文本中找到可用网址");
+            Map<String,Long> ranks=ShelfMerge.calibrateOrder(keys,System.currentTimeMillis());
+            SharedPreferences.Editor ed=prefs.edit();
+            int matched=0;
+            for(File d:items())try{
+                String id=d.getName();
+                JSONObject m=metaCache.get(d).meta();
+                String url=m.optString("url");if(url.isEmpty())continue;
+                Long ts=ranks.get(linkKey(url));
+                if(ts==null)continue;
+                ed.putLong("collectAt"+id,ts).putBoolean("collectApprox"+id,true).putBoolean("collectDay"+id,false);
+                matched++;
+            }catch(Exception ignored){}
+            for(Map.Entry<String,String> e:keyToZhId.entrySet()){
+                Long ts=ranks.get(e.getKey());
+                if(ts!=null)ed.putLong("zhCollectAt"+e.getValue(),ts).putBoolean("zhCollectApprox"+e.getValue(),true).putBoolean("zhCollectDay"+e.getValue(),false);
+            }
+            ed.apply();
+            return matched==0?"未匹配到书架已有文章":"已按清单顺序校准 "+matched+" 篇文章";
+        },true);
+    }
+    void retryAllMissingImages(){
+        String ua=WebSettings.getDefaultUserAgent(this);
+        background(()->{
+            File[] all=items();
+            int fixedArticles=0,fixedImgs=0,deadImgs=0,stillMissingArticles=0;
+            for(File d:all){
+                if(Thread.currentThread().isInterrupted()||!active)break;
+                if(inFlight.contains(d.getName()))continue;
+                try{
+                    JSONObject m=new JSONObject(read(new File(d,"meta")));
+                    if(m.optInt("missing")<=0)continue;
+                    File linksFile=new File(d,"links");
+                    if(!linksFile.isFile()){stillMissingArticles++;continue;}
+                    JSONArray links=new JSONArray(read(linksFile));
+                    int missed=0,got=0;long remaining=160L<<20;
+                    for(int i=0;i<links.length();i++)remaining-=new File(d,"i"+i).length();
+                    for(int i=0;i<links.length();i++){
+                        if(Thread.currentThread().isInterrupted()||!active){missed+=links.length()-i;break;}
+                        File img=new File(d,"i"+i);if(img.exists())continue;
+                        File tmp=new File(d,"retry");
+                        try{
+                            if(i>=400||remaining<1)throw new IOException();
+                            downloadWithRetry(links.getString(i),m.getString("url"),ua,tmp,Math.min(16L<<20,remaining));
+                            if(!tmp.renameTo(img))throw new IOException();
+                            remaining-=img.length();got++;fixedImgs++;
+                        }catch(FileNotFoundException dead){
+                            missed++;deadImgs++;tmp.delete();
+                        }catch(IOException e){missed++;tmp.delete();}
+                    }
+                    if(got>0||missed!=m.optInt("missing")){
+                        m.put("missing",missed);atomic(d,"meta",m.toString());metaCache.invalidate(d.getName());
+                        if(missed==0)linksFile.delete();
+                    }
+                    if(missed==0)fixedArticles++;else stillMissingArticles++;
+                }catch(Exception ignored){}
+            }
+            if(fixedImgs==0&&deadImgs>0)return "无新增补回，"+deadImgs+" 张图片原链已失效（404）";
+            return "补图完成：补回 "+fixedImgs+" 张（"+fixedArticles+" 篇完整）"+(stillMissingArticles>0?"，剩余 "+stillMissingArticles+" 篇":"")+(deadImgs>0?"（含 "+deadImgs+" 张 404 失效）":"");
+        },true);
+    }
     void retryImages(File d,JSONObject m){
         if(inFlight.contains(d.getName())){note("图片正在下载");return;}
         if(!new File(d,"links").exists()){note("旧版未记录图片地址，请从原网页重新保存");return;}
         String ua=WebSettings.getDefaultUserAgent(this);
         background(()->{
-            JSONArray links=new JSONArray(read(new File(d,"links")));int missed=0;long remaining=160L<<20;
+            JSONArray links=new JSONArray(read(new File(d,"links")));int missed=0,dead=0;long remaining=160L<<20;
             for(int i=0;i<links.length();i++)remaining-=new File(d,"i"+i).length();
             for(int i=0;i<links.length();i++){
                 File img=new File(d,"i"+i);if(img.exists())continue;
                 File tmp=new File(d,"retry");
                 try{
                     if(i>=400||remaining<1)throw new IOException();
-                    download(links.getString(i),m.getString("url"),ua,tmp,Math.min(16L<<20,remaining));
+                    downloadWithRetry(links.getString(i),m.getString("url"),ua,tmp,Math.min(16L<<20,remaining));
                     if(!tmp.renameTo(img))throw new IOException();
                     remaining-=img.length();
-                }catch(IOException e){missed++;tmp.delete();}
+                }catch(FileNotFoundException nf){missed++;dead++;tmp.delete();}
+                catch(IOException e){missed++;tmp.delete();}
             }
             m.put("missing",missed);atomic(d,"meta",m.toString());metaCache.invalidate(d.getName());
             if(missed==0)new File(d,"links").delete();
             runOnUiThread(()->{if(!isDestroyed()&&d.getName().equals(reading))open(d);});
-            return missed==0?"图片已补齐":"仍有 "+missed+" 张图片未能下载";
+            return missed==0?"图片已补齐":"仍有 "+missed+" 张图片未能下载"+(dead>0?"（"+dead+" 张原链 404 失效）":"");
         },true);
     }
     void atomic(File d,String name,String data)throws IOException{

@@ -11,14 +11,15 @@ import org.json.*;
 
 /** Plans a loss-averse merge from an authenticated, fully received archive. */
 final class ShelfMerge {
-    static final String[] FIELDS={"cat","tag","name","summary","marks","spot","outline","star","done","seen","pct","scroll","favorite","progressAt","collectAt","collectDay"};
-    static final Set<String> BOOLEANS=new HashSet<>(Arrays.asList("star","done","favorite","collectDay"));
+    static final String[] FIELDS={"cat","tag","name","summary","marks","spot","outline","star","done","seen","pct","scroll","favorite","progressAt","collectAt","collectDay","collectApprox"};
+    static final Set<String> BOOLEANS=new HashSet<>(Arrays.asList("star","done","favorite","collectDay","collectApprox"));
     static final Set<String> TIMES=new HashSet<>(Arrays.asList("seen","progressAt","collectAt"));
     static final Set<String> INTEGERS=new HashSet<>(Arrays.asList("pct","scroll"));
     private static final String[] EDITED={"name","summary","outline"};
     private static final String[] POSITION={"spot","pct","scroll","progressAt"};
     static final Pattern ACTIVE_HTML=Pattern.compile("(?i)<\\s*(iframe|script|object|style|form|input|video|audio|link|meta|base|svg|embed)\\b");
     static final int MAX_NOTES=2_000_000;
+    static final long MIN_COLLECT_TIME=1262304000000L;
 
     interface SaveState {boolean save(Map<String,JSONObject> records)throws Exception;}
 
@@ -268,8 +269,15 @@ final class ShelfMerge {
         if(remote.props.optLong("seen")>local.props.optLong("seen"))
             local.props.put("seen",remote.props.getLong("seen"));
         long remoteDate=remote.props.optLong("collectAt"),localDate=local.props.optLong("collectAt");
-        if(remoteDate>0&&(remoteDate>localDate||remoteDate==localDate&&local.props.optBoolean("collectDay")&&!remote.props.optBoolean("collectDay"))){
-            local.props.put("collectAt",remoteDate).put("collectDay",remote.props.optBoolean("collectDay"));
+        boolean remoteExact=remoteDate>0&&!remote.props.optBoolean("collectApprox");
+        boolean localExact=localDate>0&&!local.props.optBoolean("collectApprox");
+        if(remoteExact){
+            if(!localExact||remoteDate>localDate||remoteDate==localDate&&local.props.optBoolean("collectDay")&&!remote.props.optBoolean("collectDay")){
+                local.props.put("collectAt",remoteDate).put("collectDay",remote.props.optBoolean("collectDay"));
+                local.props.remove("collectApprox");
+            }
+        }else if(remoteDate>0&&!localExact&&remoteDate>localDate){
+            local.props.put("collectAt",remoteDate).put("collectDay",false).put("collectApprox",true);
         }
 
         boolean addedAsset=false;
@@ -467,6 +475,110 @@ final class ShelfMerge {
 
     private static String read(File path)throws IOException{
         return new String(Files.readAllBytes(path.toPath()),StandardCharsets.UTF_8);
+    }
+
+    static Map<String,Long> computeOrderAnchors(List<String> keys,Map<String,Long> existingExact,Map<String,Long> existingApprox,long nowMs){
+        Map<String,Long> out=new LinkedHashMap<>();
+        if(keys==null||keys.isEmpty())return out;
+        List<String> list=new ArrayList<>(keys.size());
+        Set<String> seen=new HashSet<>(keys.size());
+        for(String k:keys)if(k!=null&&!k.isEmpty()&&seen.add(k))list.add(k);
+        int n=list.size();
+        if(n==0)return out;
+
+        long[] anchor=new long[n];
+        boolean[] isExact=new boolean[n];
+        for(int i=0;i<n;i++){
+            String k=list.get(i);
+            Long ex=existingExact==null?null:existingExact.get(k);
+            if(ex!=null&&ex>0){anchor[i]=ex;isExact[i]=true;}
+            else{
+                Long ap=existingApprox==null?null:existingApprox.get(k);
+                if(ap!=null&&ap>0)anchor[i]=ap;
+            }
+        }
+
+        // Ignore approx anchors that break descending order against exact or newer anchors.
+        long minExactBefore=Long.MAX_VALUE;
+        for(int i=0;i<n;i++){
+            if(isExact[i])minExactBefore=Math.min(minExactBefore,anchor[i]);
+            else if(anchor[i]>0&&anchor[i]>=minExactBefore)anchor[i]=0;
+        }
+        long maxExactAfter=0;
+        for(int i=n-1;i>=0;i--){
+            if(isExact[i])maxExactAfter=Math.max(maxExactAfter,anchor[i]);
+            else if(anchor[i]>0&&anchor[i]<=maxExactAfter)anchor[i]=0;
+        }
+        long prevAnchor=Long.MAX_VALUE;
+        for(int i=0;i<n;i++){
+            if(anchor[i]<=0)continue;
+            if(!isExact[i]&&anchor[i]>=prevAnchor){anchor[i]=0;continue;}
+            prevAnchor=Math.min(prevAnchor,anchor[i]);
+        }
+
+        List<Integer> anchorIdx=new ArrayList<>();
+        for(int i=0;i<n;i++)if(anchor[i]>0)anchorIdx.add(i);
+
+        long[] values=Arrays.copyOf(anchor,n);
+        if(anchorIdx.isEmpty()){
+            for(int i=0;i<n;i++){
+                long v=nowMs-i*60_000L;
+                values[i]=nowMs>=MIN_COLLECT_TIME?Math.max(MIN_COLLECT_TIME,v):v;
+            }
+        }else{
+            int firstIdx=anchorIdx.get(0);
+            if(firstIdx>0){
+                long firstVal=values[firstIdx];
+                long step=nowMs>firstVal?Math.min(60_000L,Math.max(1L,(nowMs-firstVal)/Math.max(1,firstIdx+1))):1000L;
+                for(int i=0;i<firstIdx;i++)values[i]=firstVal+(firstIdx-i)*step;
+            }
+            for(int a=0;a+1<anchorIdx.size();a++){
+                int leftIdx=anchorIdx.get(a),rightIdx=anchorIdx.get(a+1);
+                if(rightIdx-leftIdx<=1)continue;
+                long leftVal=values[leftIdx],rightVal=values[rightIdx];
+                long span=leftVal-rightVal;
+                int gap=rightIdx-leftIdx;
+                long prev=leftVal;
+                for(int i=leftIdx+1;i<rightIdx;i++){
+                    long v;
+                    if(span>gap){
+                        v=leftVal-(long)((double)span*(i-leftIdx)/gap);
+                        if(v>=prev)v=prev-1;
+                        long minAllowed=rightVal+(rightIdx-i);
+                        if(v<minAllowed)v=minAllowed;
+                    }else if(span>0){
+                        v=Math.max(rightVal+1,leftVal-(i-leftIdx));
+                    }else{
+                        long raw=leftVal-(i-leftIdx);
+                        v=leftVal>=MIN_COLLECT_TIME?Math.max(MIN_COLLECT_TIME,raw):raw;
+                    }
+                    values[i]=v;
+                    prev=v;
+                }
+            }
+            int lastIdx=anchorIdx.get(anchorIdx.size()-1);
+            for(int i=lastIdx+1;i<n;i++){
+                values[i]=Math.max(MIN_COLLECT_TIME,values[lastIdx]-(i-lastIdx)*60_000L);
+            }
+        }
+
+        for(int i=0;i<n;i++){
+            if(!isExact[i])out.put(list.get(i),values[i]);
+        }
+        return out;
+    }
+
+    static Map<String,Long> calibrateOrder(List<String> orderedKeys,long nowMs){
+        Map<String,Long> out=new LinkedHashMap<>();
+        if(orderedKeys==null||orderedKeys.isEmpty())return out;
+        int rank=0;
+        for(String k:orderedKeys){
+            if(k==null||k.isEmpty()||out.containsKey(k))continue;
+            long v=nowMs-rank*60_000L;
+            out.put(k,nowMs>=MIN_COLLECT_TIME?Math.max(MIN_COLLECT_TIME,v):v);
+            rank++;
+        }
+        return out;
     }
 
     private static String digest(File file)throws Exception{

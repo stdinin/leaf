@@ -68,4 +68,88 @@ with sync_playwright() as play:
  assert rows[3][2:]==[1690300800000,True],rows
  assert rows[4]==["https://zhuanlan.zhihu.com/p/15","无效日期"],rows
  print("PASS collection time, China timezone, date precision, unrelated publication and malformed date")
+
+ # #js-initialData parsing: collection timestamps only, ignore publish dates, preserve page order.
+ initial_data='''{
+  "initialState":{
+   "entities":{
+    "articles":{
+     "201":{"id":201,"type":"article","url":"https://zhuanlan.zhihu.com/p/201","created":1705000000,"updated_time":1706000000}
+    },
+    "favlists":{
+     "123":{
+      "id":"123","created_time":1600000000,"updated_time":1709000000,
+      "items":[
+       {"type":"favlist_item","created":1701000000,"content":{"type":"article","id":201,"created_time":1610000000,"updated_time":1620000000}},
+       {"type":"favlist_item","created":1701500000,"content":{"type":"article","id":209,"created_time":1610000000,"updated_time":1620000000}},
+       {"content":{"type":"article","id":202,"created":1702000000,"updated_time":1702500000}},
+       {"type":"favlist_item","created":946684800,"content":{"type":"article","id":206}}
+      ]
+     },
+     "999":{
+      "items":[{"type":"favlist_item","created":1719999999,"content":{"type":"article","id":202}}]
+     }
+    },
+    "favlistItems":{
+     "i1":{"updated_time":1702000000,"content":{"type":"answer","id":"42","url":"https://api.zhihu.com/answers/42","question":{"id":2},"created_time":1600000000,"updated_time":1605000000}},
+     "i2":{"type":"article","id":203,"url":"https://zhuanlan.zhihu.com/p/203","created":1708000000,"updated_time":1708500000},
+     "i3":{"type":"article","id":204,"url":"https://zhuanlan.zhihu.com/p/204","created":1600000000,"collected_time":1703000000},
+     "i4":{"url":"https://zhuanlan.zhihu.com/p/205","collectedAt":"2023-12-01T10:00:00+08:00"},
+     "i5":{"url":"https://zhuanlan.zhihu.com/p/207","collected_time":1700000000},
+     "i6":{"url":"https://zhuanlan.zhihu.com/p/208","collected_time":4102444800}
+    }
+   }
+  }
+ }'''
+ page.evaluate("html=>document.body.innerHTML=html", f"""
+ <script id="js-initialData" type="text/json">{initial_data}</script>
+ <main>
+   <div class="CollectionItem"><a href="https://zhuanlan.zhihu.com/p/201">第一篇</a></div>
+   <div class="CollectionItem"><a href="https://zhuanlan.zhihu.com/p/209">包装收藏时间</a></div>
+   <div class="CollectionItem"><a href="/question/2/answer/42">第二篇回答</a></div>
+   <div class="CollectionItem"><a href="https://zhuanlan.zhihu.com/p/202">包装无收藏时间</a></div>
+   <div class="CollectionItem"><a href="https://zhuanlan.zhihu.com/p/203">仅文章发布时间</a></div>
+   <div class="CollectionItem" data-collected-at="1690000000"><a href="https://zhuanlan.zhihu.com/p/204">初态更新优先</a></div>
+   <div class="CollectionItem"><a href="https://zhuanlan.zhihu.com/p/205">ISO收藏时间</a></div>
+   <div class="CollectionItem"><a href="https://zhuanlan.zhihu.com/p/206">早于2010</a></div>
+   <div class="CollectionItem" data-collected-at="1705000000"><a href="https://zhuanlan.zhihu.com/p/207">DOM更新优先</a></div>
+   <div class="CollectionItem"><a href="https://zhuanlan.zhihu.com/p/208">未来无效时间</a></div>
+   <div class="CollectionItem" data-collected-at="1704000000"><a href="https://zhuanlan.zhihu.com/p/201">重复项不应改序</a></div>
+ </main>
+ """)
+ init_rows=page.evaluate(js)["rows"]
+ expected_urls=[
+  "https://zhuanlan.zhihu.com/p/201",
+  "https://zhuanlan.zhihu.com/p/209",
+  "https://www.zhihu.com/question/2/answer/42",
+  "https://zhuanlan.zhihu.com/p/202",
+  "https://zhuanlan.zhihu.com/p/203",
+  "https://zhuanlan.zhihu.com/p/204",
+  "https://zhuanlan.zhihu.com/p/205",
+  "https://zhuanlan.zhihu.com/p/206",
+  "https://zhuanlan.zhihu.com/p/207",
+  "https://zhuanlan.zhihu.com/p/208",
+ ]
+ assert [r[0] for r in init_rows]==expected_urls,init_rows
+ assert init_rows[0][1:]==["第一篇",1704000000000,False],init_rows[0]
+ assert init_rows[1][2:]==[1701500000000,False],init_rows[1]
+ assert init_rows[2][2:]==[1702000000000,False],init_rows[2]
+ assert init_rows[3]==["https://zhuanlan.zhihu.com/p/202","包装无收藏时间"],init_rows[3]
+ assert init_rows[4]==["https://zhuanlan.zhihu.com/p/203","仅文章发布时间"],init_rows[4]
+ assert init_rows[5][2:]==[1703000000000,False],init_rows[5]
+ assert init_rows[6][2:]==[1701396000000,False],init_rows[6]
+ assert init_rows[7]==["https://zhuanlan.zhihu.com/p/206","早于2010"],init_rows[7]
+ assert init_rows[8][2:]==[1705000000000,False],init_rows[8]
+ assert init_rows[9]==["https://zhuanlan.zhihu.com/p/208","未来无效时间"],init_rows[9]
+
+ # Malformed #js-initialData must never break DOM scanning.
+ page.evaluate("html=>document.body.innerHTML=html", """
+ <script id="js-initialData" type="text/json">{bad json</script>
+ <main>
+   <div class="CollectionItem" data-collected-at="1701000000"><a href="https://zhuanlan.zhihu.com/p/301">正常</a></div>
+ </main>
+ """)
+ broken_rows=page.evaluate(js)["rows"]
+ assert broken_rows==[["https://zhuanlan.zhihu.com/p/301","正常",1701000000000,False]],broken_rows
+ print("PASS js-initialData collection dates, publish-date exclusion, malformed JSON safety and strict page order")
  browser.close()

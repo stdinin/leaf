@@ -1,3 +1,9 @@
+# 0.9.0 平台提取升级、知乎收藏保序、一键补图与原位重选区
+
+- JVM 与合并单测：`bash check_archive.sh`、`bash check_merge.sh`（新增 `collectApprox` 与精确收藏时间合并优先级、`ShelfMerge.computeOrderAnchors` 首次全扫/顶部新增/中间补导插值/底部追加/时钟回拨/窄区间钳制、`ShelfMerge.calibrateOrder` 有序清单校准测试）、`bash check_mandu.sh`、`tests/SearchAndExportTest.java` 全部通过。
+- 9 套 Playwright Chromium 浏览器测试：`test.py`（新增暗色 SVG 样式、VitePress `.vp-doc` 与评论/推荐去噪、`<noscript>`/`srcset` 懒加载、`null_720w` 占位图过滤）、`test_capture.py`（新增 X Articles 长文、`Show more` 自动展开、同作者 Thread 串推、Quote Tweet 引用块、小红书轮播全抓与仅 App 墙识别、B站 `opus`、GitHub README/Issue、公众号画廊、飞书规则）、`test_pending.py`（新增非硬墙软警告 `>=120` 字与有图短笔记自动放行、通用提取阈值与硬墙拦截）、`test_zhihu.py`（新增 `<script id="js-initialData">` 收藏时间戳解析、排除文章发布时间与严格页序保持）及 `test_marks.py`、`test_extra.py`、`test_mandu_marks.py`、`test_profile.py`、`test_reader_viewport.py` 全部通过。
+- Android 15 x86_64 模拟器四套端到端验证：`qa/Leaf.apk`（`LeafTest`）、`qa-lan/Leaf.apk`（`LeafLanTest` 真 TLS 双向同步）、`qa-mandu/Leaf.apk`（`ManduDevice: DONE`，118 条标注/34 篇 `state.json`）、以及 `studio.leaf.reader.preview` 从 `0.7.5`（13）→ `0.8.1`（16）→ `0.9.0`（17）连续覆盖升级全部通过，无崩溃。
+
 # 0.8.1 安全 SVG 离线图片支持与图片 URL 修复
 
 - `Main.java` 新增 `imageMime(File)`：在 `BitmapFactory` 位图识别之外支持无 `<script>` / 事件属性 / `javascript:` / `<!ENTITY` 的安全 SVG（`image/svg+xml`），统一覆盖离线下载、阅读器 WebView `shouldInterceptRequest`、单图另存与带图 HTML 导出；下载前自动剥离图片 URL 中的 `#fragment`（如 CSDN `#pic_center`）并附带 `Accept` 请求头。

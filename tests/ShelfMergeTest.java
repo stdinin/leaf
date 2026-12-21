@@ -140,7 +140,9 @@ final class ShelfMergeTest {
             check(imgConflictMeta.optBoolean("syncVariant")&&imgConflictMeta.optLong("syncAt")>0,"image conflict missing syncVariant/syncAt");
 
             testMarkMerging(root);
-            System.out.println("PASS duplicate URL across devices, note union, tombstone/id merge, limit safety, newest progress, collection timestamp, photo merge, conflicts/syncAt, trash, rollback, truncation and repeat");
+            testCollectApproxMerge(root);
+            testOrderAnchorsAndCalibration();
+            System.out.println("PASS duplicate URL across devices, note union, tombstone/id merge, limit safety, newest progress, collection timestamp, collectApprox merge, order anchors/calibration, photo merge, conflicts/syncAt, trash, rollback, truncation and repeat");
         }finally{delete(root);}
     }
 
@@ -260,6 +262,111 @@ final class ShelfMergeTest {
             check(!cappedActiveArr.getJSONObject(i).optBoolean("deleted"),"tombstone survived when active notes exceeded limit");
         }
         check(cappedActiveArr.getJSONObject(cappedActiveArr.length()-1).getString("id").equals("h279"),"newest active note was not preserved");
+    }
+
+    static void testCollectApproxMerge(File root)throws Exception{
+        Shelf local=new Shelf(root,"approx-local"),remote=new Shelf(root,"approx-remote");
+        String u1="https://zhihu.example/p/a1";
+        String u2="https://zhihu.example/p/a2";
+        String u3="https://zhihu.example/p/a3";
+        String u4="https://zhihu.example/p/a4";
+        local.add("1",u1,ORIGINAL);remote.add("1",u1,ORIGINAL);
+        local.add("2",u2,ORIGINAL);remote.add("2",u2,ORIGINAL);
+        local.add("3",u3,ORIGINAL);remote.add("3",u3,ORIGINAL);
+        local.add("4",u4,ORIGINAL);remote.add("4",u4,ORIGINAL);
+
+        // u1: local approx (newer 2000) vs remote exact (older 1000) -> exact wins and clears collectApprox.
+        local.props.put("collectAt1",1700002000000L);local.props.put("collectApprox1",true);
+        remote.props.put("collectAt1",1700001000000L);remote.props.put("collectDay1",false);
+
+        // u2: local exact (older 1000) vs remote approx (newer 3000) -> local exact stays untouched.
+        local.props.put("collectAt2",1700001000000L);
+        remote.props.put("collectAt2",1700003000000L);remote.props.put("collectApprox2",true);
+
+        // u3: local approx (1000) vs remote approx (2500) -> newer approx wins, stays approx, collectDay=false.
+        local.props.put("collectAt3",1700001000000L);local.props.put("collectApprox3",true);
+        remote.props.put("collectAt3",1700002500000L);remote.props.put("collectApprox3",true);remote.props.put("collectDay3",true);
+
+        // u4: local empty vs remote approx (2000) -> adopts approx.
+        remote.props.put("collectAt4",1700002000000L);remote.props.put("collectApprox4",true);
+
+        File zip=new File(root,"approx.zip");
+        remote.saveZip(zip);
+        ShelfMerge.Plan plan=local.prepare(zip,new File(root,"approx-stage-1"));
+        check(plan.merged==3,"expected 3 approx/exact merges, got "+plan.merged);
+        plan.apply(local::save);
+
+        check(Long.valueOf(1700001000000L).equals(local.props.get("collectAt1")),"remote exact must beat newer local approx");
+        check(!Boolean.TRUE.equals(local.props.get("collectApprox1")),"exact win must clear collectApprox");
+
+        check(Long.valueOf(1700001000000L).equals(local.props.get("collectAt2")),"remote approx must not overwrite local exact");
+        check(!Boolean.TRUE.equals(local.props.get("collectApprox2")),"local exact must remain exact");
+
+        check(Long.valueOf(1700002500000L).equals(local.props.get("collectAt3")),"newer remote approx must beat older local approx");
+        check(Boolean.TRUE.equals(local.props.get("collectApprox3")),"approx merge must keep collectApprox=true");
+        check(Boolean.FALSE.equals(local.props.get("collectDay3")),"approx merge must set collectDay=false");
+
+        check(Long.valueOf(1700002000000L).equals(local.props.get("collectAt4")),"remote approx must populate missing local collectAt");
+        check(Boolean.TRUE.equals(local.props.get("collectApprox4")),"populated approx must have collectApprox=true");
+
+        ShelfMerge.Plan repeat=local.prepare(zip,new File(root,"approx-stage-2"));
+        check(repeat.changes.isEmpty(),"approx/exact repeat sync must be idempotent");
+    }
+
+    static void testOrderAnchorsAndCalibration(){
+        long now=1700000000000L;
+
+        // 1. First full scan (no anchors): strictly descending now - i * 60_000.
+        List<String> firstKeys=Arrays.asList("k0","k1","k2","k3");
+        Map<String,Long> first=ShelfMerge.computeOrderAnchors(firstKeys,Collections.emptyMap(),Collections.emptyMap(),now);
+        check(first.size()==4,"first scan size");
+        for(int i=0;i<firstKeys.size();i++){
+            check(first.get(firstKeys.get(i))==now-i*60_000L,"first scan ts at "+i);
+        }
+
+        // 2. Mixed anchors: before first, between anchors (span > gap), broken approx anchor, after last.
+        List<String> keys=Arrays.asList("new0","new1","exA","mid1","badAp","mid2","apB","tail1","tail2");
+        Map<String,Long> exact=new HashMap<>();
+        exact.put("exA",1699000000000L);
+        Map<String,Long> approx=new HashMap<>();
+        approx.put("badAp",1699500000000L); // newer than exA -> violates monotonicity, must be recomputed
+        approx.put("apB",1698000000000L);
+        Map<String,Long> res=ShelfMerge.computeOrderAnchors(keys,exact,approx,now);
+        check(!res.containsKey("exA"),"exact anchor must never be overwritten or returned");
+        check(res.get("apB")==1698000000000L,"valid approx anchor must be preserved");
+        long prev=Long.MAX_VALUE;
+        for(String k:keys){
+            long v=exact.containsKey(k)?exact.get(k):res.get(k);
+            check(v<prev,"non-monotonic at "+k+": "+v+" >= "+prev);
+            prev=v;
+        }
+        check(res.get("new0")>res.get("new1")&&res.get("new1")>exact.get("exA"),"new items must sort strictly above first anchor");
+        check(res.get("mid1")<exact.get("exA")&&res.get("mid1")>res.get("badAp")&&res.get("badAp")>res.get("mid2")&&res.get("mid2")>res.get("apB"),"middle interpolation must be strictly descending");
+        check(res.get("tail1")==1698000000000L-60_000L&&res.get("tail2")==1698000000000L-120_000L,"tail must step -60s");
+
+        // 3. Approx anchor older than a later exact anchor must be invalidated and placed above exact anchor.
+        List<String> revKeys=Arrays.asList("top","oldAp","laterEx");
+        Map<String,Long> revExact=Collections.singletonMap("laterEx",1699000000000L);
+        Map<String,Long> revApprox=Collections.singletonMap("oldAp",1698000000000L);
+        Map<String,Long> revRes=ShelfMerge.computeOrderAnchors(revKeys,revExact,revApprox,now);
+        check(revRes.get("top")>revRes.get("oldAp")&&revRes.get("oldAp")>1699000000000L,"approx older than later exact must be recomputed above it");
+
+        // 4. Clock skew (nowMs <= first anchor): step 1000L above first anchor.
+        Map<String,Long> skew=ShelfMerge.computeOrderAnchors(Arrays.asList("n0","n1","a0"),Collections.singletonMap("a0",now+50_000L),Collections.emptyMap(),now);
+        check(skew.get("n1")==now+51_000L&&skew.get("n0")==now+52_000L,"clock-skew step must be 1000L above first anchor");
+
+        // 5. Tight span (span <= gap) between two anchors and floor >= 1262304000000L after last anchor.
+        Map<String,Long> tightExact=new HashMap<>();
+        tightExact.put("left",1262304000003L);
+        tightExact.put("right",1262304000000L);
+        Map<String,Long> tight=ShelfMerge.computeOrderAnchors(Arrays.asList("left","m1","m2","m3","right","old"),tightExact,Collections.emptyMap(),now);
+        check(tight.get("m1")==1262304000002L&&tight.get("m2")==1262304000001L&&tight.get("m3")==1262304000001L,"tight span clamping failed: "+tight);
+        check(tight.get("old")==1262304000000L,"tail floor below 2010-01-01: "+tight.get("old"));
+
+        // 6. calibrateOrder: deduplicates and assigns now - i * 60_000 strictly descending.
+        Map<String,Long> cal=ShelfMerge.calibrateOrder(Arrays.asList("u1","u2","u1","u3"),now);
+        check(new ArrayList<>(cal.keySet()).equals(Arrays.asList("u1","u2","u3")),"calibrateOrder key order/dedup");
+        check(cal.get("u1")==now&&cal.get("u2")==now-60_000L&&cal.get("u3")==now-120_000L,"calibrateOrder timestamps");
     }
 
     static void delete(File dir){

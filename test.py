@@ -35,6 +35,37 @@ with sync_playwright() as pl:
         assert data and data['source']==name and '检查文章识别' in data['html'] and '无关内容' not in data['html'],(host,data)
     generic=check('blog.example','<nav>导航</nav><div><p>测试非标准结构的通用博客文章识别</p></div><footer>尾巴</footer>')
     assert '通用博客' in generic['html'] and '尾巴' not in generic['html']
+    # Generic extractor: vp-doc semantic container, noise stripping, noscript/lazy images, invalid image filtering
+    vp=check('docs.example','''<div class="sidebar"><p>侧边栏目录导航条目内容很多很多</p></div>
+    <main><div class="breadcrumb">首页 / 文档</div><div class="vp-doc"><h1>文档标题</h1>
+    <div class="table-of-contents"><p>目录占位</p></div>
+    <p>这是 VitePress 文档正文内容，需要完整提取出来。</p>
+    <img src="https://pic1.zhimg.com/50/null_r.jpg">
+    <img data-original="https://pic2.zhimg.com/v2-abc_null_720w.jpg">
+    <img width="1" height="1" src="https://track.example/pixel.gif">
+    <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'></svg>">
+    <img data-lazy-src="https://img.example/lazy.png">
+    <img data-actualsrc="https://img.example/actual.png">
+    <noscript><img src="https://img.example/noscript-only.png"></noscript>
+    <noscript><img src="https://img.example/lazy.png"></noscript>
+    <div class="share"><p>分享按钮</p></div><div class="related-posts"><p>相关推荐文章</p></div>
+    <div id="comments"><p>评论区留言</p></div><div role="complementary"><p>补充推广</p></div>
+    </div></main>''')
+    assert vp['strategy']=='通用提取' and 'VitePress 文档正文' in vp['html'],vp
+    assert all(noise not in vp['html'] for noise in ['侧边栏','首页 / 文档','目录占位','分享按钮','相关推荐','评论区留言','补充推广']),vp
+    assert vp['images']==['https://img.example/lazy.png','https://img.example/actual.png','https://img.example/noscript-only.png'],vp
+    assert vp['html'].count('src="i0"')==1,vp
+    # High-frequency platforms: Bilibili opus, GitHub README / Issue, WeChat picture-message, Feishu
+    bili=check('www.bilibili.com','<h1 class="opus-module-title">动态标题</h1><div class="opus-module-album"><img src="https://i0.hdslb.com/a.jpg"></div><div class="opus-module-content"><p>这是一条B站图文动态内容。</p></div>')
+    assert bili['source']=='哔哩哔哩' and '图文动态' in bili['html'] and bili['images']==['https://i0.hdslb.com/a.jpg'],bili
+    gh_readme=check('github.com','<div id="readme"><article class="markdown-body"><h1>Leaf</h1><p>仓库自述文件正文说明。</p></article></div>')
+    assert gh_readme['source']=='GitHub' and '仓库自述文件' in gh_readme['html'],gh_readme
+    gh_issue=check('github.com','<h1 class="gh-header-title">Issue 标题</h1><div class="comment-body markdown-body"><p>这是问题讨论的正文描述。</p></div>')
+    assert gh_issue['title']=='Issue 标题' and '问题讨论' in gh_issue['html'],gh_issue
+    wx_pic=check('mp.weixin.qq.com','<h1 id="activity-name">微信图集</h1><div id="img_list"><img data-src="https://mmbiz.qpic.cn/1.jpg"><img data-src="https://mmbiz.qpic.cn/2.jpg"></div><div id="js_content"><p>配文说明内容。</p></div>')
+    assert wx_pic['images']==['https://mmbiz.qpic.cn/1.jpg','https://mmbiz.qpic.cn/2.jpg'] and '配文说明' in wx_pic['html'],wx_pic
+    feishu=check('my.feishu.cn','<h1>飞书文档</h1><div class="docx-wrapper"><p>飞书在线文档正文内容。</p></div>')
+    assert feishu['source']=='飞书' and '飞书在线文档' in feishu['html'],feishu
     check('manual.example','<article><h1>文章</h1><section><p>我的手动选区</p><p>扩大后一起保存</p></section><div>不保存的其他内容</div></article>')
     p.evaluate((assets/'pick.js').read_text())
     p.locator('p').first.click()
@@ -90,10 +121,13 @@ with sync_playwright() as pl:
     check('leaf.invalid',article('<p>质能方程 $E=mc^2$，线性关系 $x + y = 1$，参数 $\\alpha_1$。</p>'))
     p.wait_for_selector('mjx-container svg',timeout=8000)
     assert p.locator('mjx-container svg').count()==3
-    check('leaf.invalid',article('<p>单价 $5，公式 \\(x^2\\) 正常渲染。</p>'))
+    check('leaf.invalid',article('<p>单价 $5，公式 \\(x^2\\) 正常渲染。</p><img class="leaf-svg" src="i0">'))
     p.wait_for_selector('mjx-container svg',timeout=8000)
     assert p.locator('mjx-container svg').count()==1
-    print('PASS: MathJax, TeX, KaTeX, MathML, footnotes, annotations, currency filter')
+    p.evaluate("document.documentElement.classList.add('night')")
+    svg_style=p.locator('img.leaf-svg').evaluate("el=>{const s=getComputedStyle(el);return {bg:s.backgroundColor,op:s.opacity}}")
+    assert svg_style['bg']=='rgb(245, 245, 242)' and svg_style['op']=='1',svg_style
+    print('PASS: MathJax, TeX, KaTeX, MathML, footnotes, annotations, currency filter, night SVG')
     assert not errors,errors
     print('PASS: site selectors, fallback, sanitize, lazy images, headings, jump, strict mode')
     browser.close()

@@ -38,7 +38,7 @@ final class Zhihu {
             .remove("zhBlockedPage").remove("zhResult").remove("zhTime");
         for(String key:prefs.getAll().keySet()){
             if(key.startsWith("zhSeen")||key.startsWith("zhFailed")||key.startsWith("zhHead")
-                ||key.startsWith("zhCollectAt")||key.startsWith("zhCollectDay"))edit.remove(key);
+                ||key.startsWith("zhCollectAt")||key.startsWith("zhCollectDay")||key.startsWith("zhCollectApprox"))edit.remove(key);
         }
         edit.apply();
     }
@@ -49,6 +49,8 @@ final class Zhihu {
     final Set<String> known=new HashSet<>(),visited=new HashSet<>(),pages=new HashSet<>();
     final Map<String,String> names=new HashMap<>();
     final Map<String,List<String>> catalogArticles=new HashMap<>();
+    final List<String> folderOrder=new ArrayList<>();
+    final Set<String> folderOrderSeen=new HashSet<>();
     final String script;
     final Set<String> existing=new HashSet<>();
     String head="",onlyFolder="";
@@ -147,6 +149,18 @@ final class Zhihu {
         int answer=path.indexOf("/answer/");
         return answer>=0?path.substring(answer):path;
     }
+    static boolean isHomepage(String url){
+        if(url==null)return false;
+        Uri u=Uri.parse(url);
+        String host=u.getHost(),path=u.getPath();
+        return ("www.zhihu.com".equals(host)||"zhihu.com".equals(host))&&(path==null||path.isEmpty()||"/".equals(path));
+    }
+    static Map<String,Long> computeOrderAnchors(List<String> keys,Map<String,Long> existingExact,Map<String,Long> existingApprox,long nowMs){
+        return ShelfMerge.computeOrderAnchors(keys,existingExact,existingApprox,nowMs);
+    }
+    static Map<String,Long> calibrateOrder(List<String> orderedKeys,long nowMs){
+        return ShelfMerge.calibrateOrder(orderedKeys,nowMs);
+    }
     static void desktop(WebView web){
         WebSettings settings=web.getSettings();
         String ua=WebSettings.getDefaultUserAgent(web.getContext());
@@ -184,7 +198,9 @@ final class Zhihu {
                 if(!site(url)||Uri.parse(url).getPath().matches("/(signin|login|account|captcha|security|unhuman)(/.*)?")){
                     finish("请登录知乎或完成验证");return;
                 }
-                if(detail&&!Objects.equals(canonical(page),canonical(url))){skip("网页跳转，等待核对");return;}
+                if(detail&&!Objects.equals(canonical(page),canonical(url))){
+                    skip(isHomepage(url)?"失效 · 原页已删除或跳转":"网页跳转，等待核对");return;
+                }
                 if(!detail&&!sameCollection(page,url)){finish("请打开「我的收藏」后重试");return;}
                 waiting=false;
                 later(detail?80:350,()->inspect());
@@ -198,6 +214,7 @@ final class Zhihu {
                     a.prefs.edit().putString("zhBlockedPage",page).apply();
                     finish(step+(code==401?"需要重新登录 (401)":"访问受限 (403)")+"，请在知乎网页确认后点导入");return;
                 }
+                if(detail&&(code==404||code==410)){skip("失效 · 原页已删除或跳转");return;}
                 problem(code==404||code==410?"内容不可用":"网页异常 HTTP "+code);
             }
             @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e){
@@ -311,6 +328,7 @@ final class Zhihu {
         serial++;page=url;waiting=true;articleOpen=detail;round=0;previous="";fingerprint="";phase=0;
         if(!detail){
             pages.clear();head="";folderName=names.get(url);
+            folderOrder.clear();folderOrderSeen.clear();
             status(url.equals(ROOT)?"正在读取我的收藏":"正在检查收藏夹 · 新增 "+fresh.size());
         }else if(repairOnly)status("核对 "+(completed+1)+"/"+total+" · 已修复 "+added);
         else status("导入 "+(completed+1)+"/"+total+" · 已存 "+added+(failed==0?"":" · 失败 "+failed));
@@ -329,7 +347,7 @@ final class Zhihu {
         String current=browser.getUrl();
         if(!site(current)){finish("请登录知乎或完成验证");return;}
         if(detail){
-            if(!Objects.equals(canonical(page),canonical(current))){skip("网页地址已变化");return;}
+            if(!Objects.equals(canonical(page),canonical(current))){skip(isHomepage(current)?"失效 · 原页已删除或跳转":"网页地址已变化");return;}
             evaluate("(()=>{if([...document.querySelectorAll('.SignFlow,.Captcha,.Unhuman,.SignContainer')].some(el=>el.getClientRects().length)||/访问异常|操作过于频繁|请完成安全验证|当前请求存在异常|请先登录|登录后查看|登录\\/注册/.test(document.body.innerText.slice(0,600)))return {pause:true};return "+a.extractor(0,page).replace("const autoExpand=false","const autoExpand=true").replace("const repairCheck=false","const repairCheck="+repairOnly)+"})()",this::article);
         }else{
             if(!sameCollection(page,current)){finish("请在网页确认收藏夹");return;}
@@ -383,6 +401,7 @@ final class Zhihu {
             }else{
                 String url=canonical(link);if(url==null)continue;
                 String id=identity(url);
+                if(folderOrderSeen.add(id))folderOrder.add(id);
                 recordCollectionDate(dates,id,row.optLong(2),row.optBoolean(3));
                 if(!known.add(id)){skipped++;continue;}
                 if(a.flag("zhFailed",id))continue;
@@ -408,17 +427,63 @@ final class Zhihu {
     void recordCollectionDate(android.content.SharedPreferences.Editor editor,String key,long timestamp,boolean dayOnly){
         if(timestamp<1262304000000L||timestamp>System.currentTimeMillis()+86400000L)return;
         long previous=a.prefs.getLong("zhCollectAt"+key,0);
-        if(timestamp<previous||timestamp==previous&&dayOnly&&!a.flag("zhCollectDay",key))return;
-        editor.putLong("zhCollectAt"+key,timestamp).putBoolean("zhCollectDay"+key,dayOnly);
+        boolean prevExact=previous>0&&!a.flag("zhCollectApprox",key);
+        if(!prevExact||timestamp>previous||timestamp==previous&&!dayOnly&&a.flag("zhCollectDay",key)){
+            editor.putLong("zhCollectAt"+key,timestamp).putBoolean("zhCollectDay"+key,dayOnly).remove("zhCollectApprox"+key);
+        }
         List<String> articles=catalogArticles.get(key);
         if(articles==null)return;
         for(String article:articles){
             long old=a.prefs.getLong("collectAt"+article,0);
-            if(timestamp>old||timestamp==old&&!dayOnly&&a.flag("collectDay",article)){
-                editor.putLong("collectAt"+article,timestamp).putBoolean("collectDay"+article,dayOnly);
+            boolean oldExact=old>0&&!a.flag("collectApprox",article);
+            if(!oldExact||timestamp>old||timestamp==old&&!dayOnly&&a.flag("collectDay",article)){
+                editor.putLong("collectAt"+article,timestamp).putBoolean("collectDay"+article,dayOnly).remove("collectApprox"+article);
                 changed=true;
             }
         }
+    }
+    void applyFolderOrder(){
+        if(folderOrder.isEmpty())return;
+        Map<String,Long> exact=new HashMap<>(),approx=new HashMap<>();
+        for(String key:folderOrder){
+            long zt=a.prefs.getLong("zhCollectAt"+key,0);
+            if(zt>0){
+                if(a.flag("zhCollectApprox",key))approx.merge(key,zt,Math::max);
+                else exact.merge(key,zt,Math::max);
+            }
+            List<String> articles=catalogArticles.get(key);
+            if(articles!=null)for(String id:articles){
+                long at=a.prefs.getLong("collectAt"+id,0);
+                if(at>0){
+                    if(a.flag("collectApprox",id))approx.merge(key,at,Math::max);
+                    else exact.merge(key,at,Math::max);
+                }
+            }
+        }
+        Map<String,Long> resolved=ShelfMerge.computeOrderAnchors(folderOrder,exact,approx,System.currentTimeMillis());
+        if(!resolved.isEmpty()){
+            SharedPreferences.Editor editor=a.prefs.edit();
+            for(Map.Entry<String,Long> entry:resolved.entrySet()){
+                String key=entry.getKey();
+                long ts=entry.getValue();
+                long oldZh=a.prefs.getLong("zhCollectAt"+key,0);
+                if(oldZh<=0||a.flag("zhCollectApprox",key)){
+                    editor.putLong("zhCollectAt"+key,ts).putBoolean("zhCollectDay"+key,false).putBoolean("zhCollectApprox"+key,true);
+                }
+                List<String> articles=catalogArticles.get(key);
+                if(articles==null)continue;
+                for(String id:articles){
+                    long old=a.prefs.getLong("collectAt"+id,0);
+                    boolean oldExact=old>0&&!a.flag("collectApprox",id);
+                    if(!oldExact&&(old!=ts||!a.flag("collectApprox",id)||a.flag("collectDay",id))){
+                        editor.putLong("collectAt"+id,ts).putBoolean("collectDay"+id,false).putBoolean("collectApprox"+id,true);
+                        changed=true;
+                    }
+                }
+            }
+            editor.apply();
+        }
+        folderOrder.clear();folderOrderSeen.clear();
     }
     void remember(){
         if(fresh.isEmpty())return;
@@ -426,6 +491,7 @@ final class Zhihu {
         batch.putAll(fresh);a.saveSyncQueue(batch);
     }
     void nextFolder(){
+        applyFolderOrder();
         if(!folders.isEmpty()){load(folders.remove());return;}
         beginDetails();
     }
@@ -450,7 +516,8 @@ final class Zhihu {
         if(!data.optString("source").equals("知乎")||data.optString("strategy").equals("通用提取")||data.optInt("length")<12&&!data.optBoolean("zhStrong")&&data.getJSONArray("images").length()==0){
             skip("未识别到完整正文");return;
         }
-        if(!Objects.equals(canonical(page),canonical(browser.getUrl()))){skip("网页地址已变化");return;}
+        String currentUrl=browser.getUrl();
+        if(!Objects.equals(canonical(page),canonical(currentUrl))){skip(isHomepage(currentUrl)?"失效 · 原页已删除或跳转":"网页地址已变化");return;}
         String url=page,ua=browser.getSettings().getUserAgentString(),folder=fresh.get(url);
         data.put("url",url);serial++;articleOpen=false;errorsInRow=0;
         a.worker.execute(()->{
@@ -509,7 +576,7 @@ final class Zhihu {
         if(!live())return;
         if(why.isEmpty()&&!repairOnly)a.prefs.edit().remove("zhBlockedPage").remove("zhRetryAfter").apply();
         else if(why.contains("登录")||why.contains("验证"))a.prefs.edit().putString("zhBlockedPage",page).apply();
-        close();a.sync=null;a.schedulePending();
+        close();a.sync=null;
         if(repairOnly){
             if(selectedRepair==null)a.prefs.edit().putBoolean("zhChecked07",true).apply();
             String report=(why.isEmpty()?"":why+" · ")+(total==0?(selectedRepair==null?"没有发现疑似异常的旧文章":"已跳过编辑过、手选或含图的文章"):
@@ -521,6 +588,7 @@ final class Zhihu {
             a.syncState("");
             if(changed)a.refreshSyncShelf();
             if(!manual&&why.isEmpty()&&!isPaused(a.prefs)&&(a.flag("zhAuto","")||a.flag("zhResume","")))a.startSync(false,a.flag("zhResume","")?DIRECT:ROOT);
+            if(!a.isDestroyed()&&a.active)a.screen.post(a::schedulePending);
             return;
         }
         boolean resume=!why.isEmpty()&&!a.syncQueue().isEmpty();
@@ -530,6 +598,7 @@ final class Zhihu {
         a.syncState(why.isEmpty()?(failed==0?"":"待重试 "+failed+" 条"):why);
         if(changed)a.refreshSyncShelf();
         if(manual||added>0||failed>0)a.note("知乎导入 · "+result);
+        if(!a.isDestroyed()&&a.active)a.screen.post(a::schedulePending);
     }
 }
 

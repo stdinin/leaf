@@ -10,6 +10,8 @@ import org.json.*;
 /** One foreground pass. Only dequeue after a durable save or a verified local copy. */
 final class PendingImport {
     static final long COOLDOWN_MS=120_000L;
+    static final String DESKTOP_UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    static final String DEAD_ISSUE="(?s).*(?:仅支持在小红书\\s*APP|已删除|不存在|页面不见).*";
     static final String SKIP_EXT=".*\\.(?:pdf|zip|rar|7z|tar|gz|bz2|xz|apk|exe|dmg|iso|msi|deb|rpm|png|jpe?g|gif|webp|svg|ico|bmp|avif|mp[34]|m4[av]|mov|avi|mkv|webm|wav|flac|ogg|docx?|xlsx?|pptx?|epub|mobi|ttf|otf|woff2?|css|js|json|xml|rss|atom)";
     static final String SKIP_PATH="/(?:signin|sign-in|login|log-in|signup|sign-up|register|logout|oauth2?|auth|captcha|security|unhuman|passport|search|video|videos|watch|live|shorts|reel|reels|bangumi|play|settings|notifications|cart|checkout|download)(?:/.*)?|/account/(?:login|signin|register|security)(?:/.*)?";
     final Main a;
@@ -31,13 +33,25 @@ final class PendingImport {
         if(h.startsWith("m."))return h.substring(2);
         return h;
     }
+    static boolean isSpaHost(String host){
+        if(host==null)return false;
+        String h=host.toLowerCase(Locale.ROOT);
+        return hostIs(h,"x.com")||hostIs(h,"twitter.com")||hostIs(h,"xiaohongshu.com")||
+            hostIs(h,"notion.site")||hostIs(h,"feishu.cn")||hostIs(h,"larkoffice.com")||hostIs(h,"yuque.com");
+    }
+    static boolean isPermanentFailure(String status){
+        if(status==null)return false;
+        return status.contains("失效 · ")||status.contains("仅支持在小红书 APP")||status.contains("HTTP 404")||status.contains("HTTP 410");
+    }
     static boolean sameSite(String fromHost,String toUrl){
         if(fromHost==null||!Main.valid(toUrl))return false;
         Uri u=Uri.parse(toUrl);
         String toHost=u.getHost();
         if(toHost==null||u.getPort()!=-1)return false;
         if(fromHost.equalsIgnoreCase(toHost))return true;
-        String a=stripPrefix(fromHost),b=stripPrefix(toHost);
+        String fh=fromHost.toLowerCase(Locale.ROOT),th=toHost.toLowerCase(Locale.ROOT);
+        if(hostIs(fh,"xhslink.com")&&hostIs(th,"xiaohongshu.com"))return true;
+        String a=stripPrefix(fh),b=stripPrefix(th);
         return a.equals(b)&&a.contains(".")&&!a.matches("(?:co|com|net|org|gov|edu|ac)\\.[a-z]{2}");
     }
     static boolean supported(String url){
@@ -63,7 +77,10 @@ final class PendingImport {
         if(hostIs(h,"wikipedia.org"))return p.startsWith("/wiki/")&&!p.startsWith("/wiki/Special:");
         if(h.equals("developer.mozilla.org"))return p.contains("/docs/");
         if(h.equals("stackoverflow.com"))return p.startsWith("/questions/");
-        if(h.equals("github.com"))return p.matches("/[\\w.-]+/[\\w.-]+/(tree|blob|wiki|discussions|issues|pull)/.+");
+        if(h.equals("github.com")){
+            if(lp.matches("/(?:settings|login|topics|explore|trending|search|orgs|sponsors|marketplace|features|pricing|about)(?:/.*)?"))return false;
+            return p.matches("/[\\w.-]+/[\\w.-]+(?:/(?:tree|blob|wiki|discussions|issues|pull)/.+)?");
+        }
         return true;
     }
     PendingImport(Main owner,List<String> urls){
@@ -90,7 +107,14 @@ final class PendingImport {
                 JSONObject meta=new JSONObject(Main.read(new File(f,"meta")));
                 if(!meta.optBoolean(ManduMarks.EXCERPTS)&&new File(f,"body").length()>0)saved.add(a.linkKey(meta.getString("url")));
             }catch(Exception ignored){}
-            a.runOnUiThread(()->{scanned=true;next();});
+            a.runOnUiThread(()->{
+                if(stopped)return;
+                Set<String> seen=new HashSet<>();
+                ArrayDeque<String> dedup=new ArrayDeque<>();
+                for(String u:todo)if(seen.add(a.linkKey(u)))dedup.add(u);
+                todo.clear();todo.addAll(dedup);total=todo.size();
+                scanned=true;next();
+            });
         });
     }
     void next(){
@@ -121,12 +145,18 @@ final class PendingImport {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(true);
+        boolean desktopXhs=hostIs(hostKey,"xiaohongshu.com")||hostIs(hostKey,"xhslink.com");
+        if(desktopXhs){
+            s.setUserAgentString(DESKTOP_UA);
+            s.setUseWideViewPort(true);s.setLoadWithOverviewMode(true);
+        }
         // Images are downloaded separately after archiving; skip them in the hidden WebView.
         s.setLoadsImagesAutomatically(false);s.setBlockNetworkImage(true);
         a.cookies.setAcceptThirdPartyCookies(w,a.prefs.getBoolean("third:"+host,a.flag("third","")));
         w.setFocusable(false);w.setEnabled(false);w.setAlpha(0);w.setTranslationX(-5000);
         w.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        a.addContentView(w,new ViewGroup.LayoutParams(a.screen.getWidth()>0?a.screen.getWidth():900,1200));
+        int width=desktopXhs?Math.max(a.screen.getWidth(),1130):(a.screen.getWidth()>0?a.screen.getWidth():900);
+        a.addContentView(w,new ViewGroup.LayoutParams(width,1200));
         w.setWebViewClient(new WebViewClient(){
             boolean same(String u){return sameSite(host,u);}
             boolean current(){return live()&&w==browser;}
@@ -141,6 +171,7 @@ final class PendingImport {
             @Override public void onReceivedHttpError(WebView v,WebResourceRequest r,WebResourceResponse res){
                 if(!current()||!r.isForMainFrame())return;
                 int code=res.getStatusCode();
+                if(code==404||code==410){fail("失效 · HTTP "+code);return;}
                 if(code==429||code==401)cooldownUntil.put(hostKey,System.currentTimeMillis()+COOLDOWN_MS);
                 else if(code==403){
                     int streak=(forbiddenStreak.containsKey(hostKey)?forbiddenStreak.get(hostKey):0)+1;
@@ -171,14 +202,24 @@ final class PendingImport {
             }
             void inspect(int token,String u,int attempts){
                 if(!current()||token!=generation||!Objects.equals(u,w.getUrl()))return;
-                w.evaluateJavascript(a.asset("pending.js")+"("+a.extractor(0,url)+")",raw->{
+                String loadedHost=Uri.parse(u).getHost();
+                String lh=loadedHost==null?"":loadedHost.toLowerCase(Locale.ROOT);
+                String extractor=a.extractor(0,url);
+                if(hostIs(hostKey,"x.com")||hostIs(hostKey,"twitter.com")||hostIs(lh,"x.com")||hostIs(lh,"twitter.com")){
+                    extractor=extractor.replace("const autoExpand=false","const autoExpand=true");
+                }
+                boolean spa=isSpaHost(hostKey)||isSpaHost(lh);
+                int maxAttempts=spa?8:3;
+                long delay=spa?900L:800L;
+                w.evaluateJavascript(a.asset("pending.js")+"("+extractor+")",raw->{
                     if(!current()||token!=generation||!Objects.equals(u,w.getUrl()))return;
                     try{
                         JSONObject obj=new JSONObject(raw);
                         String issue=obj.optString("blocked").trim();
                         if(!issue.isEmpty()){
-                            if(attempts<3){a.screen.postDelayed(()->inspect(token,u,attempts+1),800);return;}
-                            fail(issue);return;
+                            boolean dead=issue.matches(DEAD_ISSUE);
+                            if(attempts<(dead?1:maxAttempts)){a.screen.postDelayed(()->inspect(token,u,attempts+1),delay);return;}
+                            fail(dead?"失效 · "+issue:issue);return;
                         }
                         obj.put("url",url);
                         String ua=w.getSettings().getUserAgentString();
@@ -204,7 +245,7 @@ final class PendingImport {
                 });
             }
         });
-        a.screen.postDelayed(()->{if(live()&&browser==w)finish(url,"网页加载超时");},20000);
+        a.screen.postDelayed(()->{if(live()&&browser==w)finish(url,"网页加载超时");},isSpaHost(hostKey)||desktopXhs?25000:20000);
         w.loadUrl(url);
     }
     void finish(String url,String reason){
@@ -215,7 +256,9 @@ final class PendingImport {
             if(reason==null){
                 links.remove(url);a.storeLinks(links);a.prefs.edit().remove(a.reviewKey(url)).apply();
             }else{
-                failed++;a.prefs.edit().putString(a.reviewKey(url),"待处理 · "+reason).apply();
+                failed++;
+                String status=reason.startsWith("失效 · ")?reason:"待处理 · "+reason;
+                a.prefs.edit().putString(a.reviewKey(url),status).apply();
             }
         }
         if(live())a.screen.postDelayed(this::next,reason==null?100:25);

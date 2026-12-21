@@ -30,7 +30,7 @@ function link(a){
 }
 // The collection must identify the date. A normal published/edited timestamp is unrelated.
 function collectionDate(raw){
- const value=raw.trim()
+ const value=String(raw==null?'':raw).trim()
  const day=value.match(/^(\d{4})[-./年](\d{1,2})[-./月](\d{1,2})日?$/)
  const absolute=value.match(/^(\d{4})[-./年](\d{1,2})[-./月](\d{1,2})日?[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|[+-]\d{2}:?\d{2})?$/i)
  let time=0
@@ -66,6 +66,97 @@ function storedDate(card){
  dateCache.set(card,stamp)
  return stamp
 }
+const initialDates=new Map()
+if(!index)try{
+ const scriptEl=document.getElementById('js-initialData')
+ const raw=scriptEl&&scriptEl.textContent
+ if(raw){
+   const parsed=JSON.parse(raw)
+   const st=parsed&&parsed.initialState
+   const ent=st&&st.entities
+   const putInit=(k,t)=>{
+     if(!k||!t)return
+     const cur=initialDates.get(k)
+     if(!cur||t>cur[0])initialDates.set(k,[t,false])
+   }
+   const pickTime=vals=>{
+     for(const v of vals){
+       if(typeof v!=='number'&&typeof v!=='string')continue
+       const d=collectionDate(typeof v==='number'&&Number.isFinite(v)?String(Math.trunc(v)):v)
+       if(d[0])return d[0]
+     }
+     return 0
+   }
+   const resolveTarget=obj=>{
+     if(!obj||typeof obj!=='object')return []
+     const keys=[]
+     for(const f of [obj.url,obj.link,obj.href]){
+       if(typeof f==='string'){
+         const u=link({href:f})
+         if(u){keys.push(u);break}
+       }
+     }
+     const t=String(obj.type||obj.contentType||obj.targetType||'').toLowerCase()
+     const idRaw=obj.id!=null?obj.id:obj.contentId!=null?obj.contentId:obj.targetId!=null?obj.targetId:(typeof obj.content==='string'||typeof obj.content==='number'?obj.content:'')
+     const id=String(idRaw)
+     if(/^\d+$/.test(id)){
+       if(t==='article')keys.push('https://zhuanlan.zhihu.com/p/'+id)
+       else if(t==='pin')keys.push('https://www.zhihu.com/pin/'+id)
+       else if(t==='question')keys.push('https://www.zhihu.com/question/'+id)
+       else if(t==='answer'){
+         const q=obj.question||(ent&&ent.answers&&ent.answers[id]&&ent.answers[id].question)
+         const qid=String(q&&typeof q==='object'?q.id:q||obj.questionId||obj.question_id||'')
+         if(/^\d+$/.test(qid))keys.push('https://www.zhihu.com/question/'+qid+'/answer/'+id)
+         keys.push('/answer/'+id)
+       }
+     }else if(!keys.length&&typeof obj.url==='string'){
+       const am=obj.url.match(/\/articles\/(\d+)/),pm=obj.url.match(/\/pins\/(\d+)/),an=obj.url.match(/\/answers\/(\d+)/)
+       if(am)keys.push('https://zhuanlan.zhihu.com/p/'+am[1])
+       else if(pm)keys.push('https://www.zhihu.com/pin/'+pm[1])
+       else if(an)keys.push('/answer/'+an[1])
+     }
+     return keys
+   }
+   const contentTypes=/^(answer|article|pin|question)$/i
+   const seen=new WeakSet()
+   const walk=(node,depth)=>{
+     if(!node||typeof node!=='object'||depth>6||seen.has(node))return
+     seen.add(node)
+     if(Array.isArray(node)){for(const x of node)walk(x,depth+1);return}
+     const inner=[node.content,node.target,node.item].find(v=>v&&typeof v==='object'&&!Array.isArray(v))
+     const isWrap=!contentTypes.test(String(node.type||''))&&(!!inner||/^(favlist_item|collection_item)$/i.test(String(node.type||'')))
+     if(isWrap){
+       const ts=pickTime([node.collected_time,node.collectedAt,node.collect_time,node.favorited_time,node.favoritedAt,
+         node.created,node.created_time,node.updated_time,inner&&inner.collected_time,inner&&inner.collectedAt])
+       if(ts)for(const k of resolveTarget(inner||node))putInit(k,ts)
+       return
+     }
+     const explicit=pickTime([node.collected_time,node.collectedAt,node.collect_time,node.favorited_time,node.favoritedAt])
+     if(explicit)for(const k of resolveTarget(node))putInit(k,explicit)
+     for(const [k,v] of Object.entries(node)){
+       if(!v||typeof v!=='object'||k==='author'||k==='creator'||k==='question')continue
+       if((k==='items'||k==='favlists'||k==='collections')&&!Array.isArray(v)&&folder&&folder[1]&&Object.prototype.hasOwnProperty.call(v,folder[1])){
+         walk(v[folder[1]],depth+1)
+       }else walk(v,depth+1)
+     }
+   }
+   const roots=[]
+   const addRoot=(obj,byFolder)=>{
+     if(!obj||typeof obj!=='object')return
+     if(byFolder&&!Array.isArray(obj)&&folder&&folder[1]&&Object.prototype.hasOwnProperty.call(obj,folder[1]))roots.push(obj[folder[1]])
+     else roots.push(obj)
+   }
+   if(ent){addRoot(ent.favlists,true);addRoot(ent.favlistItems,false);addRoot(ent.collections,true);addRoot(ent.favlist,true)}
+   if(st){addRoot(st.favlists,true);addRoot(st.favlistItems,false);addRoot(st.collections,true);addRoot(st.favlist,true)}
+   for(const r of roots)walk(r,0)
+ }
+}catch(e){}
+function initialDate(url){
+ const direct=initialDates.get(url)
+ if(direct)return direct
+ const m=url.match(/(\/answer\/\d+)$/)
+ return (m&&initialDates.get(m[1]))||[0,false]
+}
 const items=new Map()
 const candidates=[...main.querySelectorAll('a[href]')].filter(a=>visible(a)&&!a.closest(skip))
 for(const a of candidates){
@@ -87,9 +178,16 @@ for(const a of candidates){
    if(!items.get(url))items.set(url,title)
  }else{
    const container=a.closest('.CollectionItem,.CollectionList-item,.List-item,li,[role=listitem]')||card
-   const date=storedDate(container)
+   const domDate=storedDate(container)
+   const initDate=initialDate(url)
+   const date=initDate[0]>domDate[0]||(initDate[0]>0&&initDate[0]===domDate[0]&&domDate[1]&&!initDate[1])?initDate:domDate
    const current=items.get(url)
-   if(!current||date[0]>current[1]||!current[0])items.set(url,[title||(current&&current[0])||'',date[0],date[1]])
+   if(!current)items.set(url,[title,date[0],date[1]])
+   else{
+     const bestTitle=current[0]||title
+     const bestDate=date[0]>current[1]||(date[0]===current[1]&&current[2]&&!date[1])?date:[current[1],current[2]]
+     if(bestTitle!==current[0]||bestDate[0]!==current[1]||bestDate[1]!==current[2])items.set(url,[bestTitle,bestDate[0],bestDate[1]])
+   }
  }
 }
 const pager=[...main.querySelectorAll('.Pagination,.pagination,[role=navigation],nav')].find(el=>visible(el)&&/下一页|上一页/.test(text(el)))

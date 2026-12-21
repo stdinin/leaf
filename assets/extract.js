@@ -9,7 +9,7 @@ const rules=[
  ['cnblogs.com','博客园','#cnblogs_post_body','#cb_post_title_url'],
  ['jianshu.com','简书','article,.show-content','h1'],
  ['sspai.com','少数派','.article-body,.article-content,.content.wangEditor-txt,.article-detail .content,.ss__article__content','h1'],
- ['bilibili.com','哔哩哔哩','#read-article-holder,.article-content,.opus-module-content','.title-container h1,.opus-module-title,h1'],
+ ['bilibili.com','哔哩哔哩','.opus-module-content,.bili-rich-text,.article-content,#read-article-holder','.title-container h1,.opus-module-title,h1'],
  ['toutiao.com','今日头条','article,.article-content','h1'],
  ['douban.com','豆瓣','.review-content,#link-report .note,.topic-content .topic-richtext,.topic-content,.note','h1'],
  ['weibo.com','微博','.WB_editor_iframe,.f-art,.weibo-text,.weibo-main','h1'],
@@ -19,7 +19,7 @@ const rules=[
  ['qq.com','腾讯新闻','.rich_media_content,.content-article,.article-content','h1'],
  ['36kr.com','36氪','.articleDetailContent,.common-width.content,.article-content,.kr-rich-text,.articleDetail-content','h1'],
  ['sina.com.cn','新浪','#artibody,.article','h1'],
- ['github.com','GitHub','article.markdown-body,.markdown-body','article h1'],
+ ['github.com','GitHub','#readme .markdown-body,article.markdown-body,.comment-body.markdown-body,.markdown-body,.react-code-lines,.blob-wrapper','.gh-header-title,.markdown-title,article h1'],
  ['wikipedia.org','维基百科','#mw-content-text .mw-parser-output','#firstHeading'],
  ['medium.com','Medium','article','h1'],
  ['substack.com','Substack','.available-content,.body.markup','h1'],
@@ -27,7 +27,10 @@ const rules=[
  ['yuque.com','语雀','.lake-content,.ne-doc-major','h1'],
  ['developer.mozilla.org','MDN','#content,main article','h1'],
  ['linux.do','LINUX DO','.topic-post .cooked,.cooked','#topic-title h1,h1'],
- ['x.com','X','.tweet-text,[data-testid=tweetText]','h1'],
+ ['x.com','X','.tweet-text,[data-testid=tweetText],[data-testid=twitterArticleReadView],[data-testid=longformRichTextComponent]','[data-testid="twitter-article-title"],h1'],
+ ['twitter.com','X','.tweet-text,[data-testid=tweetText],[data-testid=twitterArticleReadView],[data-testid=longformRichTextComponent]','[data-testid="twitter-article-title"],h1'],
+ ['feishu.cn','飞书','.docx-wrapper,.page-block-children,main','h1'],
+ ['larkoffice.com','飞书','.docx-wrapper,.page-block-children,main','h1'],
  ['coolapk.com','酷安','.feed-message,.feed-content,.feed-detail,.message,.feed-main','h1,.feed-title'],
  ['caifuhao.eastmoney.com','东方财富·财富号','#ContentBody,.article-body,.article-content,.newsContent,.article-body-content','h1,.article-title'],
  ['leetcode.cn','力扣','.markdown-body,.markdown-content,[class*="markdown-container"],[class*="markdown-body"],[data-track-load=description_content],article','h1'],
@@ -57,6 +60,28 @@ const wanted=requested||path
 const site=rule?rule[0]:''
 if(!target&&method===0&&/^\/(signin|login|account\/login|captcha|security\/verify)(\/|$)/i.test(path))return {blocked:'请先登录并返回文章页'}
 const galleries=[]
+let xPosts=null,xhsTags=[]
+const xQuoteOf=art=>Array.from(art.querySelectorAll('[role="link"],[data-testid="quoteTweet"]')).find(el=>{
+ if(el.matches('a,[data-testid="tweet-text-show-more-link"]')||el.closest('[data-testid="User-Name"],[data-testid="card.wrapper"],[data-testid="tweetPhoto"],[data-testid="videoComponent"],[data-testid="tweetText"],[role="group"]'))return false
+ if(el.querySelector('[data-testid="card.wrapper"]'))return false
+ return !!(el.querySelector('[data-testid="tweetText"],.tweet-text')||el.innerText.trim())
+})
+const xTextOf=(art,qNode)=>Array.from(art.querySelectorAll('[data-testid="tweetText"],.tweet-text')).find(el=>!qNode||!qNode.contains(el))
+const xPhotosOf=(art,qNode)=>Array.from(art.querySelectorAll('[data-testid="tweetPhoto"] img')).filter(img=>!qNode||!qNode.contains(img))
+const xAuthorOf=(art,qNode)=>{
+ const bad=/^(?:i|home|explore|search|notifications|messages|settings|compose|intent|hashtag)$/i
+ for(const a of art.querySelectorAll('[data-testid="User-Name"] a[href^="/"]')){
+  if(qNode&&qNode.contains(a))continue
+  const m=(a.getAttribute('href')||'').match(/^\/([A-Za-z0-9_]+)(?:[/?#]|$)/)
+  if(m&&!bad.test(m[1]))return m[1].toLowerCase()
+ }
+ for(const a of art.querySelectorAll('a[href*="/status/"]')){
+  if((qNode&&qNode.contains(a))||a.closest('[data-testid="tweetText"],blockquote'))continue
+  const m=(a.getAttribute('href')||'').match(/^(?:https?:\/\/[^/]+)?\/([A-Za-z0-9_]+)\/status\//)
+  if(m&&!bad.test(m[1]))return m[1].toLowerCase()
+ }
+ return ''
+}
 const blocked=message=>({blocked:message+'。请等待加载、登录或使用「选区」指定正文'})
 const byId=(el,id,type)=>{
  const data=el.getAttribute('data-zop')||''
@@ -152,21 +177,82 @@ if(!target&&rule&&method===0){
      if(!target)return blocked('未加载第 '+post[1]+' 楼')
      strategy='指定楼层';locked=true
    }
- }else if(site==='x.com'&&/\/status\//.test(wanted)){
+ }else if((site==='x.com'||site==='twitter.com')&&/\/status\//.test(wanted)){
    const id=wanted.match(/\/status\/(\d+)/)
    const post=id&&matches('article').find(el=>byId(el,id[1],'status'))
-   if(!post)return blocked('未找到该条帖子')
-   target=post.querySelector('[data-testid=tweetText],.tweet-text')
-   galleries.push(...post.querySelectorAll('[data-testid=tweetPhoto] img'))
-   if(!target)target=post.querySelector('[data-testid=tweetPhoto]')
-   if(!target)return blocked('帖子尚未加载')
-   strategy='指定帖子';locked=true
- }else if(site==='xiaohongshu.com'&&/\/(discovery\/item|explore)\//.test(path)){
-   target=q('#detail-desc,.note-content .desc,.note-content,.note-detail .desc')
-   galleries.push(...document.querySelectorAll('.note-slider-img,.swiper-slide img,.media-container img,.note-slider img'))
-   if(!target&&galleries.length)target=q('.media-container,.swiper-wrapper')
-   if(!target)return blocked('未找到笔记正文')
-   strategy='笔记与已加载图集';locked=true
+   const findVis=(root,sel)=>Array.from(root.querySelectorAll(sel)).find(el=>el.getClientRects().length)
+   const longform=(post&&(findVis(post,'[data-testid="twitterArticleReadView"]')||findVis(post,'[data-testid="longformRichTextComponent"]')))||
+     matches('[data-testid="twitterArticleReadView"]')[0]||matches('[data-testid="longformRichTextComponent"]')[0]
+   if(longform){
+     target=longform;strategy='X 文章';locked=true
+   }else{
+     if(!post)return blocked('未找到该条帖子')
+     const qNode=xQuoteOf(post)
+     if(autoExpand){
+       const more=Array.from(post.querySelectorAll('[data-testid="tweet-text-show-more-link"],button,[role=button],span')).find(e=>
+         e.getClientRects().length&&(!qNode||!qNode.contains(e))&&
+         (e.matches('[data-testid="tweet-text-show-more-link"]')||/^(Show more|显示更多)$/i.test(e.textContent.trim()))
+       )
+       if(more){
+         if(!more.hasAttribute('data-leaf-requested')){
+           more.setAttribute('data-leaf-requested','1')
+           more.click()
+         }
+         return {blocked:'正文尚未展开'}
+       }
+     }
+     const mainText=xTextOf(post,qNode),mainPhotos=xPhotosOf(post,qNode)
+     if(!mainText&&!mainPhotos.length&&!qNode)return blocked('帖子尚未加载')
+     target=mainText||post.querySelector('[data-testid="tweetPhoto"]')||qNode||post
+     xPosts=[post]
+     const author=xAuthorOf(post,qNode)||((wanted.match(/^\/([A-Za-z0-9_]+)\/status\//)||[])[1]||'').toLowerCase()
+     if(author){
+       const stopHeading=Array.from(document.querySelectorAll('h1,h2,h3,h4,[role=heading],span,div')).find(el=>
+         el.getClientRects().length&&!post.contains(el)&&!el.closest('article')&&
+         (post.compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING)&&
+         /^(?:Discover more|更多推荐)$/i.test((el.textContent||'').trim())
+       )
+       const arts=matches('article'),start=arts.indexOf(post)
+       for(let i=start+1;start>=0&&i<arts.length&&xPosts.length<30;i++){
+         const art=arts[i]
+         if(stopHeading&&(stopHeading.compareDocumentPosition(art)&Node.DOCUMENT_POSITION_FOLLOWING))break
+         const aq=xQuoteOf(art),ah=xAuthorOf(art,aq)
+         if(!ah||ah!==author)break
+         xPosts.push(art)
+       }
+     }
+     strategy='指定帖子';locked=true
+   }
+ }else if(site==='xiaohongshu.com'){
+   const desc=q('#detail-desc,.note-content .desc,.note-content,.note-detail .desc')
+   const hasDesc=!!(desc&&desc.innerText.trim())
+   const bodyText=document.body.innerText||''
+   const deadWall=/当前内容仅支持在小红书\s*APP\s*内查看|你访问的页面不见了|当前笔记暂时无法浏览|笔记不见了/i.test(bodyText)
+   const appWall=/打开\s*APP\s*查看/i.test(bodyText)
+   if((deadWall&&(!hasDesc||desc.innerText.trim().length<80))||(appWall&&!q('#detail-desc,.note-content'))){
+     return blocked('仅支持在小红书 APP 查看或已删除')
+   }
+   if(/\/(discovery\/item|explore)\//.test(path)){
+     target=desc
+     const xhsImgs=Array.from(document.querySelectorAll('.swiper-slide:not(.swiper-slide-duplicate) img,.note-slider-img,.media-container img,.note-slider img')).filter(img=>!img.closest('.swiper-slide-duplicate'))
+     galleries.push(...xhsImgs)
+     xhsTags=Array.from(document.querySelectorAll('.tag,#hash-tag')).filter(el=>el.getClientRects().length&&(!target||!target.contains(el))&&el.textContent.trim())
+     if(!target&&galleries.length)target=q('.media-container,.swiper-wrapper')
+     if(!target)return blocked('未找到笔记正文')
+     strategy='笔记与已加载图集';locked=true
+   }
+ }else if(site==='mp.weixin.qq.com'){
+   galleries.push(...document.querySelectorAll('#img_list img,.swiper_item img'))
+   if(!q('#js_content,.rich_media_content')&&galleries.length){
+     target=q('#js_image_desc,.share_notice,#img_list,.swiper_item')
+     if(target){strategy='微信图文';locked=true}
+   }
+ }else if(site==='bilibili.com'){
+   galleries.push(...document.querySelectorAll('.opus-module-album img'))
+   if(!q('.opus-module-content,.bili-rich-text,.article-content,#read-article-holder')&&galleries.length){
+     target=q('.opus-module-album')
+     if(target){strategy='B站动态';locked=true}
+   }
  }else if(site==='github.com'&&path.includes('/tree/')){
    target=q('table[aria-labelledby*="folders"],table[aria-label*="Files"],.react-directory-row')||q('main table')
    if(!target)return blocked('尚未加载文件目录')
@@ -178,12 +264,13 @@ if(!target&&rule&&method===0){
  }
 }
 if(locked&&!target.innerText.trim()&&!target.querySelector('img,math')&&!galleries.length)return blocked('正文仍为空')
+const genericNoise='#comments,.comments,.comment-list,.related-posts,.related,.recommend,.share,.social-share,.breadcrumb,.toc,.table-of-contents,.sidebar,[role="complementary"]'
 if(!locked&&(!target||(!manual&&target.innerText.trim().length<10&&!target.querySelector('img,math')))){
  strategy='通用提取'
- const candidates=new Set(matches('article,main,[role=main],[itemprop=articleBody],.article-body,.entry-content,.post-content,.markdown-body,.prose,#content,.content'))
+ const candidates=new Set(matches('.vp-doc,.theme-default-content,.markdown-section,.post-body,.article-content,.rich-content,.docusaurus-content,article,main,[role=main],[itemprop=articleBody],.article-body,.entry-content,.post-content,.markdown-body,.prose,#content,.content'))
  const score=new Map()
  for(const p of matches('p,pre,h2,h3').slice(0,4000)){
-    if(p.closest('aside,nav,footer,form,header'))continue
+    if(p.closest('aside,nav,footer,form,header,'+genericNoise))continue
     let n=p.parentElement
     const points=Math.min((p.textContent||'').trim().length,500)
     for(let i=0;n&&i<4;i++,n=n.parentElement){
@@ -192,8 +279,8 @@ if(!locked&&(!target||(!manual&&target.innerText.trim().length<10&&!target.query
  }
  let best=0
  for(const el of candidates){
-    if(el===document.documentElement||el.closest('aside,nav,footer,form'))continue
-    const n=(score.get(el)||Math.min(el.textContent.length,100))* (el.matches('article,[itemprop=articleBody],.entry-content,.post-content,.markdown-body')?1.6:1)
+    if(el===document.documentElement||el.closest('aside,nav,footer,form,'+genericNoise))continue
+    const n=(score.get(el)||Math.min(el.textContent.length,100))*(el.matches('.vp-doc,.theme-default-content,.markdown-section,.post-body,.article-content,.rich-content,.docusaurus-content,article,[itemprop=articleBody],.article-body,.entry-content,.post-content,.markdown-body,.prose')?1.6:1)
     if(n>best){target=el;best=n}
  }
  if(!target&&document.body.innerText.trim().length>50)target=document.body
@@ -261,35 +348,50 @@ function equation(n,parent){
  parent.appendChild(el);return true
 }
 
+const badImg=u=>!u||/^(?:blob:|data:|javascript:|about:)/i.test(u)||/\/50\/null_|(?:^|[/_-])null_(?:720w|r|b|hd|l|s|xs|m|xl)\b|\/null\.(?:jpg|jpeg|png|webp|gif)(?:[?#]|$)/i.test(u)
+const bestSrcset=n=>((n.dataset&&n.dataset.srcset)||n.getAttribute('srcset')||'').split(',').map(s=>s.trim().split(/\s+/)).filter(p=>p[0]&&!badImg(p[0])).sort((a,b)=>(parseFloat(b[1])||0)-(parseFloat(a[1])||0)).map(p=>p[0])[0]
+function addImg(n,parent,onlyNew){
+ if((n.naturalWidth===1&&n.naturalHeight===1)||(n.width===1&&n.height===1)||(n.getAttribute('width')==='1'&&n.getAttribute('height')==='1'))return
+ const d=n.dataset||{}
+ const src=[d.original,d.actualsrc,d.actualSrc,d.highResSrc,d.src,d.originalSrc,d.lazySrc,d.lazy,d.url,d.realSrc,d.backupSrc,bestSrcset(n),n.currentSrc,n.getAttribute('src'),n.src].find(x=>!badImg(x))
+ if(!src)return
+ try{
+  const url=new URL(src,location.href)
+  if(url.protocol!=='https:'||badImg(url.href))return
+  let index=images.indexOf(url.href)
+  if(index>=0&&onlyNew)return
+  if(index<0){index=images.length;images.push(url.href)}
+  const a=document.createElement('img')
+  a.setAttribute('src','i'+index)
+  a.alt=n.alt||'图片未保存'
+  parent.appendChild(a)
+ }catch(e){}
+}
+
 function clean(n,parent){
  if(n.nodeType===3){parent.appendChild(document.createTextNode(n.data));return}
  if(n.nodeType!==1)return
  const t=n.localName
  if(site==='zhihu.com'&&locked&&n!==target&&n.matches(zhNoise)&&!n.matches('.UserLink'))return
+ if(strategy==='通用提取'&&n!==target&&n.matches(genericNoise))return
+ if(site==='xiaohongshu.com'&&n.matches('.swiper-slide-duplicate'))return
  if(equation(n,parent))return
+ if(t==='noscript'){
+  const raw=n.textContent||''
+  if(/<img\b/i.test(raw)){
+   const doc=new DOMParser().parseFromString(raw,'text/html')
+   for(const img of doc.querySelectorAll('img'))addImg(img,parent,true)
+  }
+  return
+ }
  if(['footer','aside'].includes(t)&&!n.matches('.footnotes,.footnote,[role=doc-endnotes],.references')&&!n.querySelector('.footnotes,.footnote,[role=doc-endnotes],.references'))return
- if(['script','style','noscript','form','button','iframe','video','audio','svg','canvas','input','header','nav','template','select','textarea','object','embed','link','meta'].includes(t)||n.matches('[hidden],.comments,.comment-list,.ads,.share-buttons,.mw-editsection,.toc,.ContentItem-actions,.RichContent-actions,.Reward,.Post-Author,.RichText-LinkCard,.advertisement'))return
+ if(['script','style','form','button','iframe','video','audio','svg','canvas','input','header','nav','template','select','textarea','object','embed','link','meta'].includes(t)||n.matches('[hidden],.comments,.comment-list,.ads,.share-buttons,.mw-editsection,.toc,.ContentItem-actions,.RichContent-actions,.Reward,.Post-Author,.RichText-LinkCard,.advertisement'))return
  if(n.matches('.code-snippet__fix')&&n.querySelector('code')){
     const pre=document.createElement('pre'),code=document.createElement('code')
     code.textContent=Array.from(n.querySelectorAll('code')).map(c=>c.textContent).join('\n')
     pre.appendChild(code);parent.appendChild(pre);return
  }
- if(n.tagName==='IMG'){
- const candidates=(n.dataset.srcset||n.srcset||'').split(',').map(s=>s.trim().split(/\s+/)).sort((a,b)=>parseFloat(b[1])-parseFloat(a[1]))
- const src=[n.dataset.original,n.dataset.actualsrc,n.dataset.actualSrc,n.dataset.highResSrc,n.dataset.src,n.dataset.originalSrc,n.dataset.lazySrc,n.dataset.lazy,n.dataset.url,n.dataset.realSrc,n.dataset.backupSrc,candidates[0][0],n.currentSrc,n.src].find(x=>x&&!/^(?:blob:|data:|javascript:|about:)/i.test(x))
- if(!src)return
- try{
- const url=new URL(src,location.href)
- if(url.protocol!=='https:')return
- const a=document.createElement('img')
- let index=images.indexOf(url.href)
- if(index<0){index=images.length;images.push(url.href)}
- a.setAttribute('src','i'+index)
- a.alt=n.alt||'图片未保存'
- parent.appendChild(a)
- }catch(e){}
- return
- }
+ if(n.tagName==='IMG'){addImg(n,parent,false);return}
  const css=getComputedStyle(n)
  if((css.display==='none'||css.visibility==='hidden')&&!n.closest('.footnotes,.footnote,[role=doc-endnotes],.references'))return
  const a=document.createElement(allowed.includes(t)?t:'span')
@@ -338,13 +440,58 @@ function clean(n,parent){
  parent.appendChild(a)
 }
 const out=document.createElement('article')
-for(const img of galleries){
- if(img.tagName!=='IMG'||target.contains(img))continue
- const count=images.length,box=document.createElement('figure')
- clean(img,box);if(images.length>count)out.appendChild(box)
+if(xPosts){
+ for(let i=0;i<xPosts.length;i++){
+  const art=xPosts[i]
+  if(i>0)out.appendChild(document.createElement('hr'))
+  const qNode=xQuoteOf(art),txt=xTextOf(art,qNode),photos=xPhotosOf(art,qNode)
+  if(txt){
+   const wrap=document.createElement(txt.querySelector('p,div,ul,ol,pre,blockquote')?'div':'p')
+   for(const c of txt.childNodes)clean(c,wrap)
+   if(wrap.childNodes.length)out.appendChild(wrap)
+  }
+  for(const img of photos){
+   if(txt&&txt.contains(img))continue
+   const count=images.length,box=document.createElement('figure')
+   clean(img,box);if(images.length>count)out.appendChild(box)
+  }
+  if(qNode){
+   const bq=document.createElement('blockquote')
+   const qTxt=qNode.querySelector('[data-testid="tweetText"],.tweet-text')
+   if(qTxt){
+    const qUser=qNode.querySelector('[data-testid="User-Name"]')
+    if(qUser&&qUser.innerText.trim()){
+     const h=document.createElement('p'),b=document.createElement('strong')
+     b.textContent=qUser.innerText.trim().replace(/\s+/g,' ')
+     h.appendChild(b);bq.appendChild(h)
+    }
+    const qp=document.createElement('p')
+    for(const c of qTxt.childNodes)clean(c,qp)
+    if(qp.childNodes.length)bq.appendChild(qp)
+    for(const img of qNode.querySelectorAll('[data-testid="tweetPhoto"] img')){
+     if(qTxt.contains(img))continue
+     const count=images.length,box=document.createElement('figure')
+     clean(img,box);if(images.length>count)bq.appendChild(box)
+    }
+   }else{
+    for(const c of qNode.childNodes)clean(c,bq)
+   }
+   if(bq.textContent.trim()||bq.querySelector('img'))out.appendChild(bq)
+  }
+ }
+}else{
+ for(const img of galleries){
+  if(img.tagName!=='IMG'||target.contains(img))continue
+  const count=images.length,box=document.createElement('figure')
+  clean(img,box);if(images.length>count)out.appendChild(box)
+ }
+ if(target.matches('table')||manual&&target.matches('p,pre,table,blockquote,ul,ol'))clean(target,out)
+ else for(const n of target.childNodes)clean(n,out)
+ if(xhsTags.length){
+  const tags=[...new Set(xhsTags.map(e=>e.textContent.trim()))]
+  const p=document.createElement('p');p.textContent=tags.join(' ');out.appendChild(p)
+ }
 }
-if(target.matches('table')||manual&&target.matches('p,pre,table,blockquote,ul,ol'))clean(target,out)
-else for(const n of target.childNodes)clean(n,out)
 for(const dest of extra){
  if(out.querySelector('#'+anchor(dest.id)))continue
  const box=document.createElement('section');box.className='footnotes';clean(dest,box);out.appendChild(box)
