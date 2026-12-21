@@ -1,3 +1,8 @@
+# 0.8.1 安全 SVG 离线图片支持与图片 URL 修复
+
+- `Main.java` 新增 `imageMime(File)`：在 `BitmapFactory` 位图识别之外支持无 `<script>` / 事件属性 / `javascript:` / `<!ENTITY` 的安全 SVG（`image/svg+xml`），统一覆盖离线下载、阅读器 WebView `shouldInterceptRequest`、单图另存与带图 HTML 导出；下载前自动剥离图片 URL 中的 `#fragment`（如 CSDN `#pic_center`）并附带 `Accept` 请求头。
+- 小米 13（`cbc817d3`）真机验证：`0.8.0 → 0.8.1`（`versionCode=16`）覆盖安装无崩溃；通过原位补图合并修复 50 篇缺图中的 49 篇（99/101 张存活图，含 25 张 `csguide.cn` SVG 架构图、2 张公众号 `mmbiz_svg` 与 1 张 GitHub SVG），随后使用手机内登录会话补导入 30 篇未入库文章（含 7 篇原仅批注占位页自动关联迁移），全程 `AndroidRuntime:E` 零报错。
+
 # 0.8.0 数据安全、同步墓碑、存储分片与导出增强
 
 - JVM 与集成单测：`bash check_archive.sh`（新增容错跳过损坏文章条目回归）、`bash check_merge.sh`（新增标注稳定 `id` / `manduId` 跨端合并、删除墓碑防复活、2M 字符上限优先裁旧墓碑、冲突副本 `syncAt` 标记，以及 UDP/TCP/TLS 与断点续传回归）、`bash check_mandu.sh`、`tests/SearchAndExportTest.java`（多关键词 AND 搜索与上下文片段、`ShelfIndex` `state.json` 原子读写与 `MetaCache`、`MarkdownExport` YAML frontmatter/HTML→MD/MathJax/表格/跳过墓碑标注）全部通过。

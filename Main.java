@@ -1414,7 +1414,24 @@ public class Main extends Activity {
             }
         });
     }
+    static String imageMime(File f){
+        if(f==null||!f.isFile()||f.length()==0)return null;
+        BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeFile(f.getPath(),o);
+        if(o.outWidth>0&&o.outHeight>0&&o.outMimeType!=null)return o.outMimeType;
+        if(f.length()>(4L<<20))return null;
+        try{
+            String head=read(f).trim();
+            if(head.startsWith("\uFEFF"))head=head.substring(1).trim();
+            String low=head.toLowerCase(Locale.ROOT);
+            int svg=low.indexOf("<svg");
+            if(svg<0||svg>512||!low.contains("</svg>"))return null;
+            if(low.contains("<script")||low.contains("javascript:")||low.contains("<!entity")
+                ||Pattern.compile("\\son[a-z]+\\s*=").matcher(low).find())return null;
+            return "image/svg+xml";
+        }catch(Exception ignored){return null;}
+    }
     void download(String address,String page,String ua,File output,long max)throws IOException{
+        int hash=address.indexOf('#');if(hash>0)address=address.substring(0,hash);
         URL from=new URL(page),u=new URL(address);
         for(int tries=0;tries<5;tries++){
             if(!valid(u.toString()))throw new IOException();
@@ -1424,6 +1441,7 @@ public class Main extends Activity {
             try{
                 c.setInstanceFollowRedirects(false);c.setConnectTimeout(6500);c.setReadTimeout(8500);
                 c.setRequestProperty("User-Agent",ua);c.setRequestProperty("Referer","https://"+from.getAuthority()+"/");
+                c.setRequestProperty("Accept","image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8");
                 if(u.getAuthority().equalsIgnoreCase(from.getAuthority())){
                     String cookie=cookies.getCookie(u.toString());if(cookie!=null)c.setRequestProperty("Cookie",cookie);
                 }
@@ -1436,8 +1454,7 @@ public class Main extends Activity {
                     byte[] b=new byte[32768];int n;
                     while((n=in.read(b))!=-1){max-=n;if(cancel||Thread.currentThread().isInterrupted()||max<0)throw new IOException();out.write(b,0,n);}
                 }
-                BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeFile(output.getPath(),o);
-                if(o.outWidth<1||o.outHeight<1)throw new IOException();
+                if(imageMime(output)==null)throw new IOException();
                 return;
             }finally{c.disconnect();}
         }
@@ -1483,8 +1500,8 @@ public class Main extends Activity {
                     if(url.equals(OFFLINE))return new WebResourceResponse("text/html","UTF-8",new ByteArrayInputStream(page));
                     if(url.startsWith(OFFLINE)&&url.substring(OFFLINE.length()).matches("i[0-9]+")){
                         File f=new File(d,url.substring(OFFLINE.length()));
-                        BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeFile(f.getPath(),o);
-                        if(o.outMimeType!=null)try{return new WebResourceResponse(o.outMimeType,null,new FileInputStream(f));}catch(IOException ignored){}
+                        String mime=imageMime(f);
+                        if(mime!=null)try{return new WebResourceResponse(mime,mime.contains("svg")?"UTF-8":null,new FileInputStream(f));}catch(IOException ignored){}
                     }
                     return new WebResourceResponse("text/plain","UTF-8",null);
                 }
@@ -1845,8 +1862,8 @@ public class Main extends Activity {
             if(!name.matches("i[0-9]+"))return;
             runOnUiThread(()->{exportId=key.substring(5);photo=name;
                 File f=new File(new File(shelf,exportId),name);
-                BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeFile(f.getPath(),o);
-                if(o.outMimeType!=null)filePicker(PHOTO,"拾页-"+stamp()+"."+o.outMimeType.substring(6),o.outMimeType);
+                String mime=imageMime(f);
+                if(mime!=null)filePicker(PHOTO,"拾页-"+stamp()+"."+(mime.equals("image/svg+xml")?"svg":mime.substring(6)),mime);
             });
         }
         @JavascriptInterface public String save(String json){
@@ -2285,8 +2302,8 @@ public class Main extends Activity {
                 while(mat.find()){
                     text.append(html,last,mat.start());last=mat.end();
                     File f=new File(dir,mat.group(1));if(!f.isFile())continue;
-                    BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeFile(f.getPath(),o);
-                    text.append("src=\"data:").append(o.outMimeType).append(";base64,");
+                    String mime=imageMime(f);if(mime==null)continue;
+                    text.append("src=\"data:").append(mime).append(";base64,");
                     out.write(text.toString().getBytes(StandardCharsets.UTF_8));text.setLength(0);
                     try(InputStream in=new FileInputStream(f);OutputStream b=new android.util.Base64OutputStream(out,android.util.Base64.NO_WRAP|android.util.Base64.NO_CLOSE)){Archive.copy(in,b,64L<<20);}
                     text.append("\"");
