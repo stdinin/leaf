@@ -1,9 +1,11 @@
 package studio.leaf.reader;
 
 import java.io.*;
-import java.util.*;
+import java.nio.ByteBuffer;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.*;
 import java.util.zip.*;
 
 final class Archive {
@@ -27,15 +29,30 @@ final class Archive {
         z.putNextEntry(stable(key));z.write(data);z.closeEntry();
     }
     static void backup(OutputStream stream,File[] dirs,Map<String,String> props)throws IOException{
-        backup(stream,dirs,props,null);
+        backup(stream,dirs,props,null,null);
     }
     static void backup(OutputStream stream,File[] dirs,Map<String,String> props,Count count)throws IOException{
-        Arrays.sort(dirs,Comparator.comparing(File::getName));
+        backup(stream,dirs,props,count,null);
+    }
+    static void backup(OutputStream out,File[] dirs,Map<String,String> states,Count counter,List<String> skipped)throws IOException{
+        File[] sorted=dirs.clone();
+        Arrays.sort(sorted,Comparator.comparing(f->f==null?"":f.getName()));
+        List<File> healthy;
+        if(skipped==null){
+            healthy=Arrays.asList(sorted);
+        }else{
+            healthy=new ArrayList<>(sorted.length);
+            for(File dir:sorted){
+                if(healthyDir(dir,states))healthy.add(dir);
+                else skipped.add(dir==null?"unknown":dir.getName());
+            }
+            if(sorted.length>0&&healthy.isEmpty())throw new IOException("文章文件缺失，没有可备份的有效文章");
+        }
         int done=0;
-        try(ZipOutputStream zip=new ZipOutputStream(new BufferedOutputStream(stream))){
-            zip.setLevel(2);put(zip,"Leaf-3",Integer.toString(dirs.length).getBytes(StandardCharsets.UTF_8));
-            for(File dir:dirs){
-                if(count!=null)count.update(done++,dirs.length);
+        try(ZipOutputStream zip=new ZipOutputStream(new BufferedOutputStream(out))){
+            zip.setLevel(2);put(zip,"Leaf-3",Integer.toString(healthy.size()).getBytes(StandardCharsets.UTF_8));
+            for(File dir:healthy){
+                if(counter!=null)counter.update(done++,healthy.size());
                 String prefix=dir.getName()+"/";
                 if(!new File(dir,"body").isFile()||!new File(dir,"meta").isFile())throw new IOException("文章文件缺失");
 
@@ -51,10 +68,122 @@ final class Archive {
                 }
             }
             zip.setLevel(2);
-            for(File dir:dirs)put(zip,dir.getName()+"/prefs",props.get(dir.getName()).getBytes(StandardCharsets.UTF_8));
-            if(count!=null)count.update(done,dirs.length);
+            for(File dir:healthy)put(zip,dir.getName()+"/prefs",states.get(dir.getName()).getBytes(StandardCharsets.UTF_8));
+            if(counter!=null)counter.update(done,healthy.size());
             put(zip,"Complete",new byte[]{1});
         }
+    }
+    private static boolean healthyDir(File dir,Map<String,String> states){
+        if(dir==null||!dir.isDirectory()||!dir.getName().matches("[0-9]{1,17}"))return false;
+        if(states==null||states.get(dir.getName())==null)return false;
+        File body=new File(dir,"body"),meta=new File(dir,"meta");
+        if(!body.isFile()||body.length()>(64L<<20)||!healthyMeta(meta))return false;
+        try(InputStream in=new FileInputStream(body)){}catch(IOException e){return false;}
+        return dir.listFiles()!=null;
+    }
+    private static boolean healthyMeta(File meta){
+        if(!meta.isFile()||meta.length()<=1||meta.length()>(16L<<20))return false;
+        try{
+            byte[] data=Files.readAllBytes(meta.toPath());
+            String s=StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(data)).toString();
+            if(s.startsWith("\uFEFF"))s=s.substring(1);
+            int[] p={ws(s,0)};
+            return p[0]<s.length()&&s.charAt(p[0])=='{'&&jsonObj(s,p,0)&&ws(s,p[0])==s.length();
+        }catch(IOException e){return false;}
+    }
+    private static int ws(String s,int i){
+        while(i<s.length()){
+            char c=s.charAt(i);
+            if(c==' '||c=='\t'||c=='\n'||c=='\r')i++;else break;
+        }
+        return i;
+    }
+    private static boolean jsonObj(String s,int[] p,int d){
+        if(d>64||p[0]>=s.length()||s.charAt(p[0])!='{')return false;
+        p[0]=ws(s,p[0]+1);
+        if(p[0]<s.length()&&s.charAt(p[0])=='}'){p[0]++;return true;}
+        while(true){
+            if(!jsonStr(s,p))return false;
+            p[0]=ws(s,p[0]);
+            if(p[0]>=s.length()||s.charAt(p[0])!=':')return false;
+            p[0]=ws(s,p[0]+1);
+            if(!jsonVal(s,p,d+1))return false;
+            p[0]=ws(s,p[0]);
+            if(p[0]>=s.length())return false;
+            char c=s.charAt(p[0]++);
+            if(c=='}')return true;
+            if(c!=',')return false;
+            p[0]=ws(s,p[0]);
+        }
+    }
+    private static boolean jsonArr(String s,int[] p,int d){
+        if(d>64||p[0]>=s.length()||s.charAt(p[0])!='[')return false;
+        p[0]=ws(s,p[0]+1);
+        if(p[0]<s.length()&&s.charAt(p[0])==']'){p[0]++;return true;}
+        while(true){
+            if(!jsonVal(s,p,d+1))return false;
+            p[0]=ws(s,p[0]);
+            if(p[0]>=s.length())return false;
+            char c=s.charAt(p[0]++);
+            if(c==']')return true;
+            if(c!=',')return false;
+            p[0]=ws(s,p[0]);
+        }
+    }
+    private static boolean jsonStr(String s,int[] p){
+        int i=p[0],n=s.length();
+        if(i>=n||s.charAt(i++)!='"')return false;
+        while(i<n){
+            char c=s.charAt(i++);
+            if(c=='"'){p[0]=i;return true;}
+            if(c<0x20)return false;
+            if(c=='\\'){
+                if(i>=n)return false;
+                char e=s.charAt(i++);
+                if(e=='u'){
+                    if(i+4>n)return false;
+                    for(int k=0;k<4;k++){
+                        char h=s.charAt(i++);
+                        if(!((h>='0'&&h<='9')||(h>='a'&&h<='f')||(h>='A'&&h<='F')))return false;
+                    }
+                }else if("\"\\/bfnrt".indexOf(e)<0)return false;
+            }
+        }
+        return false;
+    }
+    private static boolean jsonVal(String s,int[] p,int d){
+        int i=p[0],n=s.length();
+        if(i>=n)return false;
+        char c=s.charAt(i);
+        if(c=='{')return jsonObj(s,p,d);
+        if(c=='[')return jsonArr(s,p,d);
+        if(c=='"')return jsonStr(s,p);
+        if(s.startsWith("true",i)){p[0]=i+4;return true;}
+        if(s.startsWith("false",i)){p[0]=i+5;return true;}
+        if(s.startsWith("null",i)){p[0]=i+4;return true;}
+        if(c=='-')i++;
+        if(i>=n)return false;
+        if(s.charAt(i)=='0')i++;
+        else if(s.charAt(i)>='1'&&s.charAt(i)<='9')while(i<n&&s.charAt(i)>='0'&&s.charAt(i)<='9')i++;
+        else return false;
+        if(i<n&&s.charAt(i)=='.'){
+            i++;
+            int start=i;
+            while(i<n&&s.charAt(i)>='0'&&s.charAt(i)<='9')i++;
+            if(i==start)return false;
+        }
+        if(i<n&&(s.charAt(i)=='e'||s.charAt(i)=='E')){
+            i++;
+            if(i<n&&(s.charAt(i)=='+'||s.charAt(i)=='-'))i++;
+            int start=i;
+            while(i<n&&s.charAt(i)>='0'&&s.charAt(i)<='9')i++;
+            if(i==start)return false;
+        }
+        p[0]=i;
+        return true;
     }
     static File[] unpack(InputStream stream,File stage)throws IOException{
         if(!stage.mkdir())throw new IOException("暂存目录创建失败");

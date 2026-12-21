@@ -18,6 +18,7 @@ final class ShelfMerge {
     private static final String[] EDITED={"name","summary","outline"};
     private static final String[] POSITION={"spot","pct","scroll","progressAt"};
     static final Pattern ACTIVE_HTML=Pattern.compile("(?i)<\\s*(iframe|script|object|style|form|input|video|audio|link|meta|base|svg|embed)\\b");
+    static final int MAX_NOTES=2_000_000;
 
     interface SaveState {boolean save(Map<String,JSONObject> records)throws Exception;}
 
@@ -171,9 +172,12 @@ final class ShelfMerge {
                 if(!remote.meta.has("importedAt")&&!dir.getName().equals("1"))
                     remote.meta.put("importedAt",Long.parseLong(dir.getName()));
                 updateMissing(remote);
+                String rawMarks=remote.props.optString("marks");
+                if(rawMarks.length()>MAX_NOTES)remote.props.put("marks",mergeMarks(rawMarks,""));
                 remote.added=true;
                 if(!versions.isEmpty()){
                     remote.meta.put("syncVariant",true);
+                    remote.meta.put("syncAt",System.currentTimeMillis());
                     plan.conflicts++;
                 }
                 versions.add(remote);
@@ -246,16 +250,12 @@ final class ShelfMerge {
         for(String key:new String[]{"star","done","favorite"}){
             if(remote.props.optBoolean(key)&&!local.props.optBoolean(key))local.props.put(key,true);
         }
-        JSONArray noteList=notes(local.props.optString("marks"));
-        JSONArray more=notes(remote.props.optString("marks"));
-        Set<String> seen=new HashSet<>();
-        for(int i=0;i<noteList.length();i++)seen.add(canonicalJson(noteList.get(i)));
-        int count=noteList.length();
-        for(int i=0;i<more.length();i++){
-            Object note=more.get(i);
-            if(seen.add(canonicalJson(note)))noteList.put(note);
+        String localMarks=local.props.optString("marks"),remoteMarks=remote.props.optString("marks");
+        if(!localMarks.isEmpty()||!remoteMarks.isEmpty()){
+            String merged=mergeMarks(localMarks,remoteMarks);
+            if(!merged.equals(localMarks)&&!(localMarks.isEmpty()&&merged.equals("[]")))
+                local.props.put("marks",merged);
         }
-        if(noteList.length()>count)local.props.put("marks",noteList.toString());
 
         long localPosition=local.props.optLong("progressAt",local.props.optLong("seen"));
         long remotePosition=remote.props.optLong("progressAt",remote.props.optLong("seen"));
@@ -296,8 +296,152 @@ final class ShelfMerge {
         record.meta.put("missing",missing);
     }
 
+    static String mergeMarks(String a,String b)throws JSONException{
+        JSONArray left=notes(a),right=notes(b);
+        List<JSONObject> slots=new ArrayList<>(left.length()+right.length());
+        Map<String,Integer> byKey=new HashMap<>();
+        boolean changed=false;
+        for(int i=0;i<left.length();i++){
+            if(ingestNote(slots,byKey,left.getJSONObject(i),false))changed=true;
+        }
+        for(int i=0;i<right.length();i++){
+            if(ingestNote(slots,byKey,right.getJSONObject(i),true))changed=true;
+        }
+        List<JSONObject> kept=new ArrayList<>(slots.size());
+        for(JSONObject o:slots)if(o!=null)kept.add(o);
+        if(pruneToLimit(kept,MAX_NOTES))changed=true;
+        if(!changed&&(a==null||a.length()<=MAX_NOTES))return (a==null||a.isEmpty())?"[]":a;
+        JSONArray out=new JSONArray();
+        for(JSONObject o:kept)out.put(o);
+        return out.toString();
+    }
+
+    private static boolean ingestNote(List<JSONObject> slots,Map<String,Integer> byKey,JSONObject note,boolean fromRight)throws JSONException{
+        List<String> keys=noteKeys(note);
+        int target=-1;
+        List<Integer> extra=null;
+        for(String k:keys){
+            Integer hit=byKey.get(k);
+            if(hit==null)continue;
+            if(target<0)target=hit;
+            else if(hit!=target){
+                if(extra==null)extra=new ArrayList<>(1);
+                if(!extra.contains(hit))extra.add(hit);
+            }
+        }
+        if(target<0){
+            int idx=slots.size();
+            slots.add(note);
+            for(String k:keys)byKey.put(k,idx);
+            return fromRight;
+        }
+        JSONObject winner=slots.get(target);
+        boolean replaced=false;
+        String extraMandu="";
+        if(extra!=null){
+            for(int other:extra){
+                JSONObject alt=slots.get(other);
+                if(alt!=null){
+                    if(extraMandu.isEmpty())extraMandu=str(alt,"manduId");
+                    if(preferNote(winner,alt)){winner=alt;replaced=true;}
+                }
+                slots.set(other,null);
+                for(Map.Entry<String,Integer> e:byKey.entrySet())
+                    if(e.getValue()==other)e.setValue(target);
+            }
+            replaced=true;
+        }
+        if(preferNote(winner,note)){
+            if(extraMandu.isEmpty())extraMandu=str(winner,"manduId");
+            winner=note;
+            replaced=true;
+        }else if(extraMandu.isEmpty()){
+            extraMandu=str(note,"manduId");
+        }
+        if(winner.optBoolean("deleted")&&str(winner,"manduId").isEmpty()&&!extraMandu.isEmpty()&&!str(winner,"id").equals("m:"+extraMandu)){
+            winner=new JSONObject(winner.toString()).put("manduId",extraMandu);
+            replaced=true;
+        }
+        slots.set(target,winner);
+        for(String k:keys)byKey.put(k,target);
+        return replaced||!fromRight;
+    }
+
+    private static List<String> noteKeys(JSONObject o)throws JSONException{
+        String id=str(o,"id"),mandu=str(o,"manduId");
+        List<String> keys=new ArrayList<>(2);
+        if(!id.isEmpty())keys.add(id);
+        if(!mandu.isEmpty()){
+            String mk="m:"+mandu;
+            if(!mk.equals(id))keys.add(mk);
+        }
+        if(keys.isEmpty())keys.add("\0"+canonicalJson(o));
+        return keys;
+    }
+
+    private static String str(JSONObject o,String key){
+        return o.isNull(key)?"":o.optString(key,"").trim();
+    }
+
+    private static long noteTime(JSONObject o){
+        return o.optBoolean("deleted")?o.optLong("deletedAt",o.optLong("time")):o.optLong("updatedAt",o.optLong("time"));
+    }
+
+    private static boolean preferNote(JSONObject cur,JSONObject cand)throws JSONException{
+        long tc=noteTime(cur),tn=noteTime(cand);
+        if(tn!=tc)return tn>tc;
+        boolean dc=cur.optBoolean("deleted"),dn=cand.optBoolean("deleted");
+        if(dc!=dn)return dc;
+        return canonicalJson(cand).length()>canonicalJson(cur).length();
+    }
+
+    private static boolean pruneToLimit(List<JSONObject> list,int limit){
+        int count=list.size();
+        if(count==0)return false;
+        int[] lengths=new int[count];
+        long total=2;
+        for(int i=0;i<count;i++){
+            lengths[i]=list.get(i).toString().length();
+            total+=lengths[i]+(i>0?1:0);
+        }
+        if(total<=limit)return false;
+        boolean[] drop=new boolean[count];
+        int remaining=count;
+        List<Integer> tombstones=new ArrayList<>();
+        for(int i=0;i<count;i++)if(list.get(i).optBoolean("deleted"))tombstones.add(i);
+        Collections.sort(tombstones,(i,j)->{
+            int c=Long.compare(noteTime(list.get(i)),noteTime(list.get(j)));
+            return c!=0?c:Integer.compare(i,j);
+        });
+        for(int idx:tombstones){
+            if(total<=limit)break;
+            drop[idx]=true;
+            remaining--;
+            total-=lengths[idx]+(remaining>0?1:0);
+        }
+        if(total>limit){
+            List<Integer> active=new ArrayList<>();
+            for(int i=0;i<count;i++)if(!drop[i])active.add(i);
+            Collections.sort(active,(i,j)->{
+                int c=Long.compare(noteTime(list.get(i)),noteTime(list.get(j)));
+                return c!=0?c:Integer.compare(j,i);
+            });
+            for(int idx:active){
+                if(total<=limit)break;
+                drop[idx]=true;
+                remaining--;
+                total-=lengths[idx]+(remaining>0?1:0);
+            }
+        }
+        List<JSONObject> kept=new ArrayList<>(remaining);
+        for(int i=0;i<count;i++)if(!drop[i])kept.add(list.get(i));
+        list.clear();
+        list.addAll(kept);
+        return true;
+    }
+
     private static JSONArray notes(String raw)throws JSONException{
-        JSONArray list=new JSONArray(raw.isEmpty()?"[]":raw);
+        JSONArray list=new JSONArray(raw==null||raw.isEmpty()?"[]":raw);
         for(int i=0;i<list.length();i++)list.getJSONObject(i);
         return list;
     }

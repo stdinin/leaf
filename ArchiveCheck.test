@@ -17,6 +17,43 @@ public class ArchiveCheck {
   ByteArrayOutputStream bad=new ByteArrayOutputStream();
   try(ZipOutputStream z=new ZipOutputStream(bad)){Archive.put(z,"Leaf-3","1".getBytes());Archive.put(z,"../outside",new byte[2]);}
   try{Archive.unpack(new ByteArrayInputStream(bad.toByteArray()),new File(temp,"bad"));throw new AssertionError();}catch(IOException ok){}
-  System.out.println("PASS backup, restore, marks, image, truncation, path validation");
+
+  // Resilient skip mode: skip broken/incomplete/corrupt articles while keeping all healthy ones.
+  File ok1=new File(temp,"201"),ok2=new File(temp,"202"),noMeta=new File(temp,"203"),noBody=new File(temp,"204"),badMeta=new File(temp,"205"),emptyMeta=new File(temp,"206");
+  for(File dir:new File[]{ok1,ok2,noMeta,noBody,badMeta,emptyMeta})dir.mkdir();
+  Files.write(new File(ok1,"body").toPath(),"<p>one</p>".getBytes("UTF-8"));
+  Files.write(new File(ok1,"meta").toPath(),"{\"title\":\"ok1\"}".getBytes("UTF-8"));
+  Files.write(new File(ok1,"i0").toPath(),"img".getBytes("UTF-8"));
+  Files.write(new File(ok2,"body").toPath(),"<p>two</p>".getBytes("UTF-8"));
+  Files.write(new File(ok2,"meta").toPath(),"{\"title\":\"ok2\"}".getBytes("UTF-8"));
+  Files.write(new File(noMeta,"body").toPath(),"<p>no meta</p>".getBytes("UTF-8"));
+  Files.write(new File(noBody,"meta").toPath(),"{\"title\":\"no body\"}".getBytes("UTF-8"));
+  Files.write(new File(badMeta,"body").toPath(),"<p>bad meta</p>".getBytes("UTF-8"));
+  Files.write(new File(badMeta,"meta").toPath(),"{corrupt".getBytes("UTF-8"));
+  Files.write(new File(emptyMeta,"body").toPath(),"<p>empty meta</p>".getBytes("UTF-8"));
+  Files.write(new File(emptyMeta,"meta").toPath(),new byte[0]);
+  Map<String,String> rProps=new HashMap<>();
+  for(String id:new String[]{"201","202","203","204","205","206"})rProps.put(id,"p-"+id);
+  File[] mixed=new File[]{ok2,badMeta,ok1,noMeta,noBody,emptyMeta};
+  try{Archive.backup(new ByteArrayOutputStream(),mixed,rProps);throw new AssertionError("legacy mode must fail on missing files");}catch(IOException ok){}
+  List<String> skipped=new ArrayList<>();
+  ByteArrayOutputStream resilient=new ByteArrayOutputStream();
+  Archive.backup(resilient,mixed,rProps,null,skipped);
+  if(!skipped.equals(Arrays.asList("203","204","205","206")))throw new AssertionError("unexpected skipped: "+skipped);
+  File[] unpacked=Archive.unpack(new ByteArrayInputStream(resilient.toByteArray()),new File(temp,"resilient"));
+  if(unpacked.length!=2)throw new AssertionError("expected 2 healthy articles, got "+unpacked.length);
+  Arrays.sort(unpacked,Comparator.comparing(File::getName));
+  if(!unpacked[0].getName().equals("201")||!unpacked[1].getName().equals("202"))throw new AssertionError();
+  if(!new String(Files.readAllBytes(new File(unpacked[0],"prefs").toPath()),"UTF-8").equals("p-201"))throw new AssertionError();
+  if(!new String(Files.readAllBytes(new File(unpacked[0],"i0").toPath()),"UTF-8").equals("img"))throw new AssertionError();
+  List<String> allSkipped=new ArrayList<>();
+  try{Archive.backup(new ByteArrayOutputStream(),new File[]{noMeta,badMeta},rProps,null,allSkipped);throw new AssertionError("all-broken must throw");}catch(IOException ok){}
+  if(!allSkipped.equals(Arrays.asList("203","205")))throw new AssertionError("unexpected allSkipped: "+allSkipped);
+  List<String> emptySkipped=new ArrayList<>();
+  ByteArrayOutputStream emptyZip=new ByteArrayOutputStream();
+  Archive.backup(emptyZip,new File[0],rProps,null,emptySkipped);
+  if(!emptySkipped.isEmpty()||Archive.unpack(new ByteArrayInputStream(emptyZip.toByteArray()),new File(temp,"empty")).length!=0)throw new AssertionError();
+
+  System.out.println("PASS backup, restore, marks, image, truncation, path validation, resilient skip");
  }
 }

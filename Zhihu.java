@@ -1,5 +1,6 @@
 package studio.leaf.reader;
 
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.view.*;
 import android.webkit.*;
@@ -11,6 +12,36 @@ import org.json.*;
 final class Zhihu {
     static final String ROOT="https://www.zhihu.com/collections/mine";
     static final String CATEGORY="知乎收藏";
+    static final String PAUSED="zhPaused";
+    static boolean isPaused(SharedPreferences prefs){return prefs!=null&&prefs.getBoolean(PAUSED,false);}
+    static void setPaused(SharedPreferences prefs,boolean paused){
+        if(prefs==null)return;
+        if(paused)prefs.edit().putBoolean(PAUSED,true).putBoolean("zhResume",false).apply();
+        else prefs.edit().remove(PAUSED).apply();
+    }
+    static int clearSeen(SharedPreferences prefs){
+        if(prefs==null)return 0;
+        SharedPreferences.Editor edit=prefs.edit();
+        int count=0;
+        for(String key:prefs.getAll().keySet()){
+            if(key.startsWith("zhSeen")){edit.remove(key);count++;}
+            else if(key.startsWith("zhFailed")||key.startsWith("zhHead"))edit.remove(key);
+        }
+        edit.apply();
+        return count;
+    }
+    static void clearAllState(SharedPreferences prefs){
+        if(prefs==null)return;
+        SharedPreferences.Editor edit=prefs.edit()
+            .remove("zhAuto").remove("zhQueue").remove("zhRepairReport")
+            .remove(PAUSED).remove("zhResume").remove("zhRetryAfter")
+            .remove("zhBlockedPage").remove("zhResult").remove("zhTime");
+        for(String key:prefs.getAll().keySet()){
+            if(key.startsWith("zhSeen")||key.startsWith("zhFailed")||key.startsWith("zhHead")
+                ||key.startsWith("zhCollectAt")||key.startsWith("zhCollectDay"))edit.remove(key);
+        }
+        edit.apply();
+    }
     final Main a;
     final WebView browser;
     final ArrayDeque<String> folders=new ArrayDeque<>();
@@ -198,6 +229,10 @@ final class Zhihu {
     }
     void start(String start){
         repairOnly=start.equals(REPAIR);
+        if(!repairOnly){
+            if(manual)a.prefs.edit().remove(PAUSED).apply();
+            else if(isPaused(a.prefs)){close();if(a.sync==this){a.sync=null;a.syncState("");}a.schedulePending();return;}
+        }
         onlyFolder=start.equals(ROOT)||start.equals(DIRECT)?"":start;
         status("正在核对书架");
         a.worker.execute(()->{
@@ -295,7 +330,7 @@ final class Zhihu {
         if(!site(current)){finish("请登录知乎或完成验证");return;}
         if(detail){
             if(!Objects.equals(canonical(page),canonical(current))){skip("网页地址已变化");return;}
-            evaluate("(()=>{if([...document.querySelectorAll('.SignFlow,.Captcha,.Unhuman,.SignContainer')].some(el=>el.getClientRects().length)||/访问异常|操作过于频繁|请完成安全验证|当前请求存在异常/.test(document.body.innerText.slice(0,600)))return {pause:true};return "+a.extractor(0,page).replace("const autoExpand=false","const autoExpand=true").replace("const repairCheck=false","const repairCheck="+repairOnly)+"})()",this::article);
+            evaluate("(()=>{if([...document.querySelectorAll('.SignFlow,.Captcha,.Unhuman,.SignContainer')].some(el=>el.getClientRects().length)||/访问异常|操作过于频繁|请完成安全验证|当前请求存在异常|请先登录|登录后查看|登录\\/注册/.test(document.body.innerText.slice(0,600)))return {pause:true};return "+a.extractor(0,page).replace("const autoExpand=false","const autoExpand=true").replace("const repairCheck=false","const repairCheck="+repairOnly)+"})()",this::article);
         }else{
             if(!sameCollection(page,current)){finish("请在网页确认收藏夹");return;}
             evaluate(script,this::catalog);
@@ -406,8 +441,8 @@ final class Zhihu {
         later(reuse?0:350,()->load(url));
     }
     void article(JSONObject data)throws Exception{
-        String warning=data.optString("warning");
-        if(data.optBoolean("pause")||warning.contains("验证")||warning.contains("登录")){finish("请在知乎网页完成登录或验证");return;}
+        String warning=data.optString("warning"),blocked=data.optString("blocked");
+        if(data.optBoolean("pause")||warning.contains("验证")||warning.contains("登录")||blocked.startsWith("请先登录")||blocked.startsWith("当前页面是验证")){finish("请在知乎网页完成登录或验证");return;}
         if(data.has("blocked")||data.optString("html").isEmpty()||warning.contains("尚未展开")||warning.contains("仍在加载")){
             if(++round<10){poll();return;}
             skip(data.has("blocked")?"未找到对应正文":"正文未完整加载");return;
@@ -454,6 +489,15 @@ final class Zhihu {
         if(completed%10==0||completed==1)checkpoint();
         nextArticle();
     }
+    void pauseByUser(){
+        if(!repairOnly){
+            a.prefs.edit().putBoolean(PAUSED,true).putBoolean("zhResume",false)
+                .putString("zhResult","已暂停，点「立即导入」可继续").apply();
+        }
+        close();
+        if(a.sync==this){a.sync=null;a.syncState("");}
+        a.schedulePending();
+    }
     void close(){
         if(stopped)return;
         if(detail)checkpoint();
@@ -476,7 +520,7 @@ final class Zhihu {
             }
             a.syncState("");
             if(changed)a.refreshSyncShelf();
-            if(!manual&&why.isEmpty()&&(a.flag("zhAuto","")||a.flag("zhResume","")))a.startSync(false,a.flag("zhResume","")?DIRECT:ROOT);
+            if(!manual&&why.isEmpty()&&!isPaused(a.prefs)&&(a.flag("zhAuto","")||a.flag("zhResume","")))a.startSync(false,a.flag("zhResume","")?DIRECT:ROOT);
             return;
         }
         boolean resume=!why.isEmpty()&&!a.syncQueue().isEmpty();

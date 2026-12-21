@@ -80,9 +80,20 @@ with sync_playwright() as pl:
     p.evaluate("window.initNotes('[{\"index\":0,\"text\":\"重点\"}]')")
     assert p.locator('mark').inner_text()=='重点'
     p.evaluate('window.showNotes()')
-    p.get_by_text('编辑',exact=True).last.click();p.get_by_text('删除',exact=True).click()
+    p.get_by_text('编辑',exact=True).last.click()
+    p.get_by_text('删除',exact=True).click()
+    assert p.locator('mark').count()==1
+    p.get_by_text('确认删除',exact=True).click()
     assert p.locator('mark').count()==0
-    print('PASS: MathJax, TeX, KaTeX, MathML, footnotes, annotations')
+    check('leaf.invalid',article('<p>价格从 $5 涨到 $10，预算 $1,000 到 $2,000，原价$50元现价$30元。</p>'))
+    assert p.locator('script[src="math.js"]').count()==0 and p.evaluate('window.MathJax===undefined')
+    check('leaf.invalid',article('<p>质能方程 $E=mc^2$，线性关系 $x + y = 1$，参数 $\\alpha_1$。</p>'))
+    p.wait_for_selector('mjx-container svg',timeout=8000)
+    assert p.locator('mjx-container svg').count()==3
+    check('leaf.invalid',article('<p>单价 $5，公式 \\(x^2\\) 正常渲染。</p>'))
+    p.wait_for_selector('mjx-container svg',timeout=8000)
+    assert p.locator('mjx-container svg').count()==1
+    print('PASS: MathJax, TeX, KaTeX, MathML, footnotes, annotations, currency filter')
     assert not errors,errors
     print('PASS: site selectors, fallback, sanitize, lazy images, headings, jump, strict mode')
     browser.close()

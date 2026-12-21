@@ -96,9 +96,15 @@ final class ShelfMergeTest {
                 check(get(base,"body").equals(ORIGINAL),"original body changed");
             }
 
+            long beforeConflict=System.currentTimeMillis();
             plan=left.prepare(archive,new File(root,"retry"));
+            long afterConflict=System.currentTimeMillis();
             plan.apply(left::save);
             check(left.count()==3,"wrong result count");
+            JSONObject conflictMeta=new JSONObject(get(new File(left.dir,"200"),"meta"));
+            check(conflictMeta.optBoolean("syncVariant"),"conflict copy missing syncVariant");
+            long syncAt=conflictMeta.optLong("syncAt");
+            check(syncAt>=beforeConflict&&syncAt<=afterConflict,"conflict copy missing valid syncAt: "+syncAt);
             check(new JSONArray((String)left.props.get("marks500")).length()==3,"notes not merged or duplicated");
             check(left.props.get("pct500").equals(70),"newest position was not transferred");
             check(left.props.get("collectAt500").equals(1685060000000L),"collection time dropped");
@@ -129,9 +135,131 @@ final class ShelfMergeTest {
             right.saveZip(archive);
             ShelfMerge.Plan variants=left.prepare(archive,new File(root,"image-conflict"));
             check(variants.added==1&&variants.conflicts==1,"different artwork must be saved as a version");
+            variants.apply(left::save);
+            JSONObject imgConflictMeta=new JSONObject(get(new File(left.dir,"990"),"meta"));
+            check(imgConflictMeta.optBoolean("syncVariant")&&imgConflictMeta.optLong("syncAt")>0,"image conflict missing syncVariant/syncAt");
 
-            System.out.println("PASS duplicate URL across devices, note union, newest progress, collection timestamp, photo merge, conflicts, trash, rollback, truncation and repeat");
+            testMarkMerging(root);
+            System.out.println("PASS duplicate URL across devices, note union, tombstone/id merge, limit safety, newest progress, collection timestamp, photo merge, conflicts/syncAt, trash, rollback, truncation and repeat");
         }finally{delete(root);}
+    }
+
+    static void testMarkMerging(File root)throws Exception{
+        // 1. Same id + newer updatedAt updates in place (no duplicate), and older peer never overwrites newer local.
+        String oldEdit="[{\"id\":\"n1\",\"text\":\"摘录\",\"memo\":\"旧笔记\",\"color\":0,\"time\":1000,\"updatedAt\":1000}]";
+        String newEdit="[{\"id\":\"n1\",\"text\":\"摘录\",\"memo\":\"新笔记\",\"color\":2,\"time\":1000,\"updatedAt\":2000}]";
+        JSONArray edited=new JSONArray(ShelfMerge.mergeMarks(oldEdit,newEdit));
+        check(edited.length()==1,"edited note created duplicate: "+edited);
+        check("新笔记".equals(edited.getJSONObject(0).optString("memo"))&&edited.getJSONObject(0).optInt("color")==2,"newer edit did not win");
+        JSONArray reverseEdited=new JSONArray(ShelfMerge.mergeMarks(newEdit,oldEdit));
+        check(reverseEdited.length()==1&&"新笔记".equals(reverseEdited.getJSONObject(0).optString("memo")),"older edit overwrote newer edit");
+
+        // 2. Deleting a note via tombstone prevents resurrection from peer in both directions.
+        String tombstone="[{\"id\":\"n1\",\"deleted\":true,\"deletedAt\":3000}]";
+        JSONArray delA=new JSONArray(ShelfMerge.mergeMarks(newEdit,tombstone));
+        check(delA.length()==1&&delA.getJSONObject(0).optBoolean("deleted")&&delA.getJSONObject(0).optLong("deletedAt")==3000,"tombstone did not delete active note");
+        JSONArray delB=new JSONArray(ShelfMerge.mergeMarks(tombstone,newEdit));
+        check(delB.length()==1&&delB.getJSONObject(0).optBoolean("deleted"),"peer active note resurrected deleted note");
+
+        // 3. Deleting an imported manduId note via tombstone prevents resurrection even when peer has old note without id.
+        String legacyMandu="[{\"manduId\":\"md-1\",\"text\":\"慢读摘录\",\"time\":1000}]";
+        String manduTombWithId="[{\"id\":\"n9\",\"manduId\":\"md-1\",\"deleted\":true,\"deletedAt\":2500}]";
+        JSONArray md1=new JSONArray(ShelfMerge.mergeMarks(legacyMandu,manduTombWithId));
+        check(md1.length()==1&&md1.getJSONObject(0).optBoolean("deleted"),"mandu tombstone with id did not delete legacy mandu note");
+        JSONArray md1Rev=new JSONArray(ShelfMerge.mergeMarks(manduTombWithId,legacyMandu));
+        check(md1Rev.length()==1&&md1Rev.getJSONObject(0).optBoolean("deleted"),"legacy mandu note resurrected deleted mandu note");
+
+        String legacyMandu2="[{\"manduId\":\"md-2\",\"text\":\"慢读摘录2\",\"time\":1000}]";
+        String manduTombPrefixed="[{\"id\":\"m:md-2\",\"deleted\":true,\"deletedAt\":2500}]";
+        JSONArray md2=new JSONArray(ShelfMerge.mergeMarks(legacyMandu2,manduTombPrefixed));
+        check(md2.length()==1&&md2.getJSONObject(0).optBoolean("deleted"),"m:-prefixed tombstone did not match manduId note");
+        JSONArray md2Rev=new JSONArray(ShelfMerge.mergeMarks(manduTombPrefixed,legacyMandu2));
+        check(md2Rev.length()==1&&md2Rev.getJSONObject(0).optBoolean("deleted"),"manduId note resurrected m:-prefixed tombstone");
+
+        String manduEditedWithId="[{\"id\":\"n10\",\"manduId\":\"md-1\",\"text\":\"慢读摘录\",\"memo\":\"补充\",\"time\":1000,\"updatedAt\":1800}]";
+        JSONArray mdCross=new JSONArray(ShelfMerge.mergeMarks(legacyMandu,manduEditedWithId));
+        check(mdCross.length()==1&&"补充".equals(mdCross.getJSONObject(0).optString("memo")),"manduId cross-match created duplicate");
+
+        // 4. Re-creating / newer updatedAt > deletedAt wins over older tombstone.
+        String recreated="[{\"id\":\"n1\",\"text\":\"重新标注\",\"memo\":\"新想法\",\"time\":4000,\"updatedAt\":4000}]";
+        JSONArray revived=new JSONArray(ShelfMerge.mergeMarks(tombstone,recreated));
+        check(revived.length()==1&&!revived.getJSONObject(0).optBoolean("deleted")&&"新想法".equals(revived.getJSONObject(0).optString("memo")),"newer active did not beat older tombstone");
+        JSONArray revivedRev=new JSONArray(ShelfMerge.mergeMarks(recreated,tombstone));
+        check(revivedRev.length()==1&&!revivedRev.getJSONObject(0).optBoolean("deleted"),"older tombstone beat newer active");
+
+        // 5. Equal timestamp tie-breaking: active beats deleted; richer active wins; both deleted stays deleted.
+        String activeTie="[{\"id\":\"t1\",\"text\":\"同刻\",\"time\":5000,\"updatedAt\":5000}]";
+        String tombTie="[{\"id\":\"t1\",\"deleted\":true,\"deletedAt\":5000}]";
+        JSONArray tie1=new JSONArray(ShelfMerge.mergeMarks(tombTie,activeTie));
+        check(tie1.length()==1&&!tie1.getJSONObject(0).optBoolean("deleted"),"equal timestamp must prefer active over deleted");
+        String richerTie="[{\"id\":\"t1\",\"text\":\"同刻\",\"memo\":\"更详细\",\"time\":5000,\"updatedAt\":5000}]";
+        JSONArray tie2=new JSONArray(ShelfMerge.mergeMarks(activeTie,richerTie));
+        check(tie2.length()==1&&"更详细".equals(tie2.getJSONObject(0).optString("memo")),"equal timestamp must prefer richer active");
+        JSONArray tie3=new JSONArray(ShelfMerge.mergeMarks(tombTie,tombTie));
+        check(tie3.length()==1&&tie3.getJSONObject(0).optBoolean("deleted"),"both deleted tie must stay deleted");
+
+        // 6. Legacy notes without id still union cleanly without duplicates.
+        String legA="[{\"text\":\"共同\",\"memo\":\"a\"},{\"text\":\"仅左\"}]";
+        String legB="[{\"memo\":\"a\",\"text\":\"共同\"},{\"text\":\"仅右\"}]";
+        JSONArray legMerged=new JSONArray(ShelfMerge.mergeMarks(legA,legB));
+        check(legMerged.length()==3,"legacy union failed: "+legMerged);
+
+        // 7. End-to-end shelf sync with edit + tombstone + repeat idempotency.
+        Shelf s1=new Shelf(root,"marks-a"),s2=new Shelf(root,"marks-b");
+        s1.add("10","https://example.org/marks",ORIGINAL);
+        s2.add("10","https://example.org/marks",ORIGINAL);
+        s1.props.put("marks10","[{\"id\":\"keep\",\"text\":\"保留\",\"memo\":\"v1\",\"updatedAt\":1000},{\"id\":\"del\",\"text\":\"删我\",\"updatedAt\":1000},{\"manduId\":\"m9\",\"text\":\"慢读\",\"time\":1000}]");
+        s2.props.put("marks10","[{\"id\":\"keep\",\"text\":\"保留\",\"memo\":\"v2\",\"updatedAt\":2000},{\"id\":\"del\",\"deleted\":true,\"deletedAt\":2000},{\"id\":\"m:m9\",\"deleted\":true,\"deletedAt\":2000}]");
+        File z2=new File(root,"marks-b.zip");
+        s2.saveZip(z2);
+        ShelfMerge.Plan mp=s1.prepare(z2,new File(root,"marks-stage-1"));
+        check(mp.merged==1,"marks sync should merge article");
+        mp.apply(s1::save);
+        JSONArray synced=new JSONArray((String)s1.props.get("marks10"));
+        check(synced.length()==3,"unexpected synced marks length: "+synced.length());
+        Map<String,JSONObject> byId=new HashMap<>();
+        for(int i=0;i<synced.length();i++){JSONObject o=synced.getJSONObject(i);byId.put(o.getString("id"),o);}
+        check("v2".equals(byId.get("keep").optString("memo"))&&!byId.get("keep").optBoolean("deleted"),"end-to-end edit failed");
+        check(byId.get("del").optBoolean("deleted"),"end-to-end tombstone failed");
+        check(byId.get("m:m9").optBoolean("deleted"),"end-to-end mandu tombstone failed");
+        ShelfMerge.Plan mpRepeat=s1.prepare(z2,new File(root,"marks-stage-2"));
+        check(mpRepeat.changes.isEmpty(),"marks repeat sync was not idempotent");
+
+        // 8. MAX_NOTES limit safety: prunes oldest tombstones first while preserving active notes, and caps active notes too if needed.
+        char[] padChars=new char[8000];
+        Arrays.fill(padChars,'x');
+        String pad=new String(padChars);
+        JSONArray bigA=new JSONArray(),bigB=new JSONArray();
+        for(int i=0;i<150;i++){
+            bigA.put(new JSONObject().put("id","t"+i).put("deleted",true).put("deletedAt",1000L+i).put("pad",pad));
+        }
+        for(int i=0;i<150;i++){
+            bigB.put(new JSONObject().put("id","a"+i).put("text","act"+i).put("updatedAt",5000L+i).put("pad",pad));
+        }
+        String capped=ShelfMerge.mergeMarks(bigA.toString(),bigB.toString());
+        check(capped.length()<=ShelfMerge.MAX_NOTES,"merged marks exceeded MAX_NOTES: "+capped.length());
+        JSONArray cappedArr=new JSONArray(capped);
+        int activeCount=0,tombCount=0;
+        long minKeptTomb=Long.MAX_VALUE;
+        for(int i=0;i<cappedArr.length();i++){
+            JSONObject o=cappedArr.getJSONObject(i);
+            if(o.optBoolean("deleted")){tombCount++;minKeptTomb=Math.min(minKeptTomb,o.getLong("deletedAt"));}
+            else activeCount++;
+        }
+        check(activeCount==150,"pruning dropped active notes when tombstones were sufficient: "+activeCount);
+        check(tombCount>0&&tombCount<150&&minKeptTomb>1000L,"oldest tombstones were not pruned first: count="+tombCount+" min="+minKeptTomb);
+
+        JSONArray hugeActive=new JSONArray();
+        for(int i=0;i<280;i++){
+            hugeActive.put(new JSONObject().put("id","h"+i).put("text","h"+i).put("updatedAt",1000L+i).put("pad",pad));
+        }
+        String cappedActive=ShelfMerge.mergeMarks(hugeActive.toString(),"[{\"id\":\"old-tomb\",\"deleted\":true,\"deletedAt\":999}]");
+        check(cappedActive.length()<=ShelfMerge.MAX_NOTES,"huge active marks exceeded MAX_NOTES: "+cappedActive.length());
+        JSONArray cappedActiveArr=new JSONArray(cappedActive);
+        for(int i=0;i<cappedActiveArr.length();i++){
+            check(!cappedActiveArr.getJSONObject(i).optBoolean("deleted"),"tombstone survived when active notes exceeded limit");
+        }
+        check(cappedActiveArr.getJSONObject(cappedActiveArr.length()-1).getString("id").equals("h279"),"newest active note was not preserved");
     }
 
     static void delete(File dir){

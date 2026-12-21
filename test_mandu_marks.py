@@ -128,5 +128,45 @@ with sync_playwright() as pl:
  p.evaluate("layout(true,'#111111',28,210,35,true)")
  assert mark(0,['backgroundColor'])==[(255,214,167,round(0x59/255,2))]
  print('PASS NFKC multi-char expansion (ellipsis) and 8-digit sourceColor')
+ # Quick-selection bar and editNote color/underline changes on imported 慢读 marks, plus 8-digit toggle and tombstone delete.
+ def select_p(idx):
+  p.evaluate("idx=>{const s=getSelection(),r=document.createRange();s.removeAllRanges();r.selectNodeContents(document.querySelectorAll('article p')[idx]);s.addRange(r)}",idx)
+  p.locator('aside:visible').wait_for()
+ sample_html='<p>先来一段带省略号…的导语。</p><p>此处省略…后面这段含全角数字123依然要准确高亮。</p>'
+ load(json.dumps([note('此处省略…后面这段含全角数字１２３依然要准确高亮。',sourceColor='ff9922cc',bgColor='ff992210',textColor='335577aa',under=True,underline='wavy')]),
+      content=sample_html)
+ # editNote toggle from underline to highlight must slice 8-digit sourceColor to 6 digits before appending 66.
+ p.locator('mark[data-leaf~="0"]').first.click()
+ p.get_by_text('划线',exact=True).click();p.get_by_text('保存',exact=True).click()
+ saved=json.loads(p.evaluate('stored'))
+ assert saved[0]['bgColor']=='ff992266' and saved[0]['underline']=='' and saved[0]['id'] and saved[0]['updatedAt'],saved
+ assert mark(0,['backgroundColor'])==[(255,153,34,round(0x66/255,2))]
+ # Quick-selection bar color swatch on imported 慢读 mark updates sourceColor/bgColor/textColor/underline consistently.
+ select_p(1)
+ p.locator('aside').get_by_label('绿色高亮').tap()
+ saved=json.loads(p.evaluate('stored'))
+ assert len(saved)==1 and saved[0]['sourceColor']=='5fce92' and saved[0]['bgColor']=='5fce9266' and saved[0]['textColor']=='' and not saved[0]['under'],saved
+ assert mark(0,['backgroundColor'])==[(95,206,146,round(0x66/255,2))]
+ # Quick-selection bar underline clears bgColor and sets underline cleanly.
+ select_p(1)
+ p.locator('aside').get_by_text('划线',exact=True).tap()
+ saved=json.loads(p.evaluate('stored'))
+ assert len(saved)==1 and saved[0]['under'] is True and saved[0]['underline']=='solid' and saved[0]['bgColor']=='',saved
+ assert mark(0,['textDecorationStyle','backgroundColor'])==['solid',(0,0,0,0)]
+ # Deleting an imported 慢读 mark requires two taps and emits a tombstone with manduId.
+ p.locator('mark[data-leaf~="0"]').first.click()
+ p.get_by_text('删除',exact=True).click();assert p.get_by_text('确认删除',exact=True).count()==1
+ p.get_by_text('确认删除',exact=True).click()
+ dead=json.loads(p.evaluate('stored'))
+ assert len(dead)==1 and dead[0]['deleted'] is True and dead[0]['manduId']==saved[0]['manduId'] and dead[0]['id']==saved[0]['id'],dead
+ load(p.evaluate('stored'),content=sample_html)
+ assert not located(0)
+ # Deleting an unedited 慢读 mark (no id yet) falls back to 'm:' + manduId in the tombstone.
+ load(json.dumps([note('先来一段带省略号…的导语。',sourceColor='f7bc29')]),content=sample_html)
+ p.locator('mark[data-leaf~="0"]').first.click()
+ p.get_by_text('删除',exact=True).click();p.get_by_text('确认删除',exact=True).click()
+ raw_dead=json.loads(p.evaluate('stored'))
+ assert len(raw_dead)==1 and raw_dead[0]['deleted'] is True and raw_dead[0]['id']=='m:先来一段带省略号…的导语。' and raw_dead[0]['manduId']=='先来一段带省略号…的导语。',raw_dead
+ print('PASS quick-bar mandu color/underline, 8-digit toggle, mandu tombstone delete')
  assert not errors,errors
  browser.close()

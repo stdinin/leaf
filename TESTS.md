@@ -1,3 +1,13 @@
+# 0.8.0 数据安全、同步墓碑、存储分片与导出增强
+
+- JVM 与集成单测：`bash check_archive.sh`（新增容错跳过损坏文章条目回归）、`bash check_merge.sh`（新增标注稳定 `id` / `manduId` 跨端合并、删除墓碑防复活、2M 字符上限优先裁旧墓碑、冲突副本 `syncAt` 标记，以及 UDP/TCP/TLS 与断点续传回归）、`bash check_mandu.sh`、`tests/SearchAndExportTest.java`（多关键词 AND 搜索与上下文片段、`ShelfIndex` `state.json` 原子读写与 `MetaCache`、`MarkdownExport` YAML frontmatter/HTML→MD/MathJax/表格/跳过墓碑标注）全部通过。
+- 9 套 Playwright Chromium 浏览器测试：`test.py`（新增 `$5 ... $10` 货币误识别过滤）、`test_marks.py`（新增稳定 `id`/`updatedAt`、两步确认删除、墓碑隐藏、`LeafNotes.save` `ok/busy/limit/fail` 细分反馈）、`test_mandu_marks.py`（新增慢读导入标注浮条改色/下划线与 8 位色切换、墓碑删除）、`test_pending.py`（新增英文登录/Cloudflare 墙拦截、软硬警告区分）、`test_extra.py`、`test_capture.py`、`test_profile.py`、`test_zhihu.py`、`test_reader_viewport.py` 全部通过。
+- Android 15 x86_64 模拟器四套端到端验证：
+  - `qa/Leaf.apk`（`LeafTest`）：真实 Android SQLite FTS4 多字/单字搜索、Obsidian Markdown 导出、备份与还原（经 `ShelfIndex` 读写）全部通过。
+  - `qa-lan/Leaf.apk`（`LeafLanTest`）：真实 Android TLS 握手、错误指纹拒连、双向同步、同步前快照与重复同步幂等全部通过。
+  - `qa-mandu/Leaf.apk`（`ManduDevice`）：118 条慢读标注 / 34 篇文章导入、5 篇已存正文 WebView 高亮、重复导入新增 0 跳过 118、补存正文迁移 4 条标注、备份还原保 118 条标注与 28 占位页全部通过；落盘核验 `files/articles/*/state.json` 存在 34 份且 `shared_prefs/leaf.xml` 中 `marks*` 残留为 0。
+  - 预览包连续覆盖升级验证：`studio.leaf.reader.preview` 从 `0.7.5`（`versionCode=13`）→ `0.7.6`（`versionCode=14`）→ `0.8.0`（`versionCode=15`，同一预览 `.p12` 密钥 SHA-256 `74aeb725174bce97d1fa3cf43b95aaa4300926c36553c300bef5d9b8fd915f3d`）连续 `adb install -r` 覆盖启动无崩溃。
+
 # 0.7.6 慢读标注导入增强
 
 - 解析器与 JVM 单测：`bash check_mandu.sh`、`bash check_archive.sh`、`bash check_merge.sh` 全通过。覆盖 0.7.5 黄金 `manduId` 兼容（升级后重复导入不产生重复标注）、单条坏记录容错、缺失结束标记恢复、多种日期/颜色写法、链接归一与调色板按色相归类。

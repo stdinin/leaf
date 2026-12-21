@@ -46,6 +46,7 @@ final class ManduImport {
         Map<String,List<Article>> catalog=index();
         SharedPreferences.Editor changes=app.prefs.edit(),undo=app.prefs.edit();
         List<File> created=new ArrayList<>();
+        Map<String,String> prevMarks=new LinkedHashMap<>();
         missing.clear();
         int added=0,matched=0,unlinked=0;
         long nextId=System.currentTimeMillis();
@@ -77,14 +78,16 @@ final class ManduImport {
                     target=new Article(dir,meta);
                 }
                 String id=target.dir.getName(),pref="marks"+id;
-                String before=app.prefs.getString(pref,null);
-                JSONArray notes=new JSONArray(before==null?"[]":before);
+                String before=app.field("marks",id);
+                JSONArray notes=new JSONArray(before.isEmpty()?"[]":before);
                 int count=ManduMarks.append(notes,incoming);
                 if(count>0){
                     added+=count;
                     if(!target.excerptsOnly())matched+=count;else if(!Main.valid(url))unlinked+=count;
-                    changes.putString(pref,notes.toString());
-                    if(before==null)undo.remove(pref);else undo.putString(pref,before);
+                    if(!prevMarks.containsKey(id))prevMarks.put(id,before);
+                    if(!ShelfIndex.writeState(app.shelf,"marks",id,notes.toString()))throw new IOException("标注写入失败，请检查设备剩余空间");
+                    changes.remove(pref);
+                    if(app.prefs.contains(pref))undo.putString(pref,before);
                 }
                 // Collected on every import, so an article that failed to save last time is tried again.
                 if(target.excerptsOnly()&&Main.valid(url)&&!missing.contains(url))missing.add(url);
@@ -94,8 +97,13 @@ final class ManduImport {
                 undo.commit();
                 throw new IOException("标注写入失败，请检查设备剩余空间");
             }
+            for(File dir:created)app.metaCache.invalidate(dir.getName());
             success=true;
-        }finally{if(!success){missing.clear();for(File dir:created)Main.remove(dir);}}
+        }finally{if(!success){
+            missing.clear();
+            for(Map.Entry<String,String> prev:prevMarks.entrySet())ShelfIndex.writeState(app.shelf,"marks",prev.getKey(),prev.getValue().isEmpty()?null:prev.getValue());
+            for(File dir:created)Main.remove(dir);
+        }}
         String report="读取 "+entries.size()+" 条，涉及 "+groups.size()+" 篇文章。\n新增 "+added+" 条，跳过重复 "+(entries.size()-added)+" 条。";
         if(matched>0)report+="\n已关联本地正文 "+matched+" 条。";
         if(!missing.isEmpty())report+="\n有 "+missing.size()+" 篇文章还没有正文，已加入待读自动保存，存好后标注会自动关联到原文。";
@@ -123,14 +131,17 @@ final class ManduImport {
                     app.prefs.edit().remove(WAITING).apply();
                 return;
             }
-            String targetPref="marks"+target.getName();
-            JSONArray notes=new JSONArray(app.prefs.getString(targetPref,"[]"));
+            String targetId=target.getName(),targetPref="marks"+targetId;
+            String rawTarget=app.field("marks",targetId);
+            JSONArray notes=new JSONArray(rawTarget.isEmpty()?"[]":rawTarget);
             for(Article entry:entries){
-                String from=app.prefs.getString("marks"+entry.dir.getName(),"[]");
-                ManduMarks.append(notes,new JSONArray(from));
+                String from=app.field("marks",entry.dir.getName());
+                ManduMarks.append(notes,new JSONArray(from.isEmpty()?"[]":from));
             }
-            if(!app.prefs.edit().putString(targetPref,notes.toString()).commit())return;
+            if(!ShelfIndex.writeState(app.shelf,"marks",targetId,notes.toString()))return;
+            app.prefs.edit().remove(targetPref).apply();
             for(Article entry:entries)retire(entry);
+            app.metaCache.invalidate(targetId);
         }catch(Exception ignored){
             // Keep the excerpt entries available if the target cannot store all notes.
         }
@@ -152,6 +163,7 @@ final class ManduImport {
         }
         File moved=new File(app.shelf,"mandu-merged-"+UUID.randomUUID());
         Files.move(entry.dir.toPath(),moved.toPath(),StandardCopyOption.ATOMIC_MOVE);
+        app.metaCache.invalidate(id);
         SharedPreferences.Editor cleanup=app.prefs.edit();
         for(String field:ShelfMerge.FIELDS)cleanup.remove(field+id);
         cleanup.apply();

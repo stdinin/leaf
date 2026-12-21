@@ -1,5 +1,7 @@
 """Build a distinct local Android test app, without any user data or production signing keys."""
 from pathlib import Path
+import os
+import re
 import shutil
 import subprocess
 
@@ -18,4 +20,7 @@ manifest.write_text(manifest.read_text()
 shutil.copy2("tests/LanDeviceTest.fixture",dest/"LanDeviceTest.java")
 main=dest/"Main.java"
 main.write_text(main.read_text().replace("home();autoBackup();","home();LanDeviceTest.run(this);",1))
-subprocess.run(["bash","build.sh","qa"],cwd=dest,check=True)
+env=dict(os.environ)
+if re.match(r"^[A-Za-z]:",env.get("ANDROID_HOME","")):
+    env["ANDROID_HOME"]="/"+env["ANDROID_HOME"][0].lower()+env["ANDROID_HOME"][2:].replace("\\","/")
+subprocess.run([os.environ.get("BASH","bash"),"build.sh","qa"],cwd=dest,check=True,env=env)

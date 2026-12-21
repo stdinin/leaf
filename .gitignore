@@ -1,0 +1,12 @@
+# Build and test artifacts
+out/
+qa/
+qa-*/
+qa5/
+Leaf*.apk
+__pycache__/
+*.pyc
+
+# Large bundled fonts (staged locally for builds and source zip, excluded from git)
+assets/Regular.ttf
+assets/Bold.ttf

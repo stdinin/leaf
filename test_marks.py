@@ -40,11 +40,30 @@ with sync_playwright() as pl:
  print('PASS reload with different font and orientation')
  select(11,16);p.get_by_text('笔记',exact=True).tap()
  p.locator('textarea').fill('另一条批注');p.get_by_text('保存',exact=True).click()
- assert len(json.loads(stored()))==3
+ saved=json.loads(stored())
+ assert len(saved)==3 and all(n.get('id') and isinstance(n.get('updatedAt'),int) for n in saved),saved
+ first_id,first_updated=saved[2]['id'],saved[2]['updatedAt']
+ p.evaluate('showNotes()');p.get_by_text('编辑',exact=True).last.click()
+ p.locator('textarea').fill('更新后的批注');p.get_by_text('保存',exact=True).click()
+ edited=json.loads(stored())
+ assert edited[2]['id']==first_id and edited[2]['updatedAt']>=first_updated and edited[2]['memo']=='更新后的批注'
  assert p.locator('mark[data-leaf~="2"]').count()>=2
  p.evaluate('showNotes()');p.get_by_text('编辑',exact=True).last.click();p.get_by_text('删除',exact=True).click()
+ assert p.get_by_text('确认删除',exact=True).count()==1 and len(json.loads(stored()))==3
+ p.get_by_text('确认删除',exact=True).click()
  assert marked()==before
- print('PASS overlapping note, memo, delete, restore')
+ after_delete=json.loads(stored())
+ dead=[n for n in after_delete if n.get('deleted') is True]
+ active=[n for n in after_delete if not n.get('deleted')]
+ assert len(active)==2 and len(dead)==1 and dead[0]['id']==first_id and isinstance(dead[0].get('deletedAt'),int),after_delete
+ load(stored())
+ assert marked()==before
+ p.evaluate('showNotes()');assert p.get_by_text('标注列表 · 2',exact=True).count()==1
+ p.get_by_text('关闭',exact=True).click()
+ select(0,2);p.get_by_label('黄色高亮').tap()
+ reloaded_saved=json.loads(stored())
+ assert any(n.get('deleted') is True and n.get('id')==first_id for n in reloaded_saved),reloaded_saved
+ print('PASS overlapping note, stable id/updatedAt, two-tap delete, tombstone hide')
  content='<p>新增前文</p>'+content
  load(raw)
  assert p.locator('p').nth(1).inner_html().startswith('读书，<mark') and '加粗' in marked()
@@ -68,5 +87,16 @@ with sync_playwright() as pl:
  assert p.get_by_text('位置待确认',exact=False).count()==1
  assert p.get_by_text('第一行 第二行',exact=True).count()==1
  print('PASS imported RGBA, underline style, multiline memo, ambiguous quote')
+ for code,msg in [('busy','正在备份或同步，请稍后再试'),('limit','单篇标注超过存储上限，请先清理部分标注'),('fail','保存失败，请检查剩余空间'),(False,'保存失败，请检查剩余空间')]:
+  load()
+  p.evaluate("code=>{window.LeafNotes={save:()=>code,toggle:()=>{}}}",code)
+  select(0,2);p.get_by_label('黄色高亮').tap()
+  assert p.get_by_text(msg,exact=True).is_visible(),(code,msg)
+  assert p.locator('mark').count()==0
+ load()
+ p.evaluate("()=>{window.LeafNotes={save:s=>{window.stored=s;return 'ok'},toggle:()=>{}}}")
+ select(0,2);p.get_by_label('黄色高亮').tap()
+ assert p.locator('mark').count()==1
+ print('PASS LeafNotes.save busy/limit/fail/ok feedback')
  assert not errors,errors
  browser.close()

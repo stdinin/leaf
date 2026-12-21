@@ -58,6 +58,8 @@ section blockquote{border-left:3px solid #b7b7b7;padding-left:12px;margin:10px 0
 div button{font-family:system-ui}
 div button:last-child{color:inherit}
 div button:first-child{white-space:pre-line}
+div button.danger{color:#c93b2b;font-weight:600}
+:host-context(.night) div button.danger{color:#ff6b5e}
 </style><section hidden><header><b>标注列表</b><button>关闭</button></header><main></main></section><aside hidden><button>标注</button></aside>`
 // A normalized text index independent of spans, layout, highlight wrappers and font size.
 function indexArticle(body,blocks,source){
@@ -331,9 +333,11 @@ window.restoreSpot=raw=>{
  if(window.MathJax&&MathJax.startup.promise)MathJax.startup.promise.then(restore)
  body.querySelectorAll('img').forEach(im=>im.addEventListener('load',restore))
 }
-let notes=[],positions=[],previous=null,sel=null,mode='',dirty=false,repair=-1
+let notes=[],tombstones=[],positions=[],previous=null,sel=null,mode='',dirty=false,repair=-1,selTimer=0
+function uid(){return 'n'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
 function touch(){block=Date.now()+500}
 function dismiss(){
+ clearTimeout(selTimer);selTimer=0
  const opened=!sheet.hidden||!tool.hidden
  tool.hidden=sheet.hidden=true;mode='';touch()
  return opened
@@ -357,6 +361,7 @@ function button(parent,label,fn){
  return b
 }
 function action(label,fn){
+ clearTimeout(selTimer);selTimer=0
  tool.innerHTML='';mode='info';tool.hidden=false
  button(tool,label,()=>{dismiss();fn()})
 }
@@ -394,22 +399,54 @@ function paint(){
  notes.forEach((n,i)=>{positions[i]=idx.resolve(n,i,positions)})
  idx.render(notes.map((n,i)=>({id:i,loc:n.bookmark?null:positions[i],memo:n.memo,...markStyle(n)})))
 }
+function applyManduStyle(item,keepColor){
+ if(!item.manduId)return
+ const rgb=(keepColor?color(item):palette[item.color]||palette[0]).slice(1,7)
+ if(!keepColor){item.sourceColor=rgb;item.textColor=''}
+ item.underline=item.under?(keepColor||!['wavy','dashed'].includes(item.underline)?'solid':item.underline):''
+ item.bgColor=item.under?'':rgb+'66'
+}
 window.initNotes=raw=>{
  if(dirty)return
- try{const items=JSON.parse(raw||'[]');notes=items.filter(n=>n&&typeof n.text==='string')}catch(e){notes=[]}
+ notes=[];tombstones=[]
+ try{
+  const items=JSON.parse(raw||'[]')
+  if(Array.isArray(items))for(const n of items){
+   if(!n||typeof n!=='object')continue
+   if(n.deleted===true){
+    const id=n.id||(n.manduId?'m:'+n.manduId:'')
+    if(id)tombstones.push(Object.assign({id,deleted:true,deletedAt:n.deletedAt||0},n.manduId?{manduId:n.manduId}:{}))
+   }else if(typeof n.text==='string')notes.push(n)
+  }
+ }catch(e){notes=[];tombstones=[]}
  paint()
 }
-function persist(next){
- const json=JSON.stringify(next)
- if(json.length>2000000||(window.LeafNotes&&LeafNotes.save(json)===false)){
-   action('保存失败，请检查剩余空间',()=>{});return false
+function persist(next,nextDead=tombstones){
+ const json=JSON.stringify(next.concat(nextDead))
+ const res=json.length>2000000?'limit':window.LeafNotes&&LeafNotes.save?LeafNotes.save(json):true
+ if(res==='busy'||res==='limit'||res==='fail'||res===false){
+   action(res==='busy'?'正在备份或同步，请稍后再试':res==='limit'?'单篇标注超过存储上限，请先清理部分标注':'保存失败，请检查剩余空间',()=>{})
+   return false
  }
- notes=next;dirty=true;paint();return true
+ notes=next;tombstones=nextDead;dirty=true;paint();return true
 }
 function save(item,id){
  const next=notes.slice()
- if(id<0)next.push(item);else next[id]=item
+ const entry=Object.assign({},item,{id:item.id||uid(),updatedAt:Date.now()})
+ if(id<0)next.push(entry);else next[id]=entry
  if(persist(next)){repair=-1;sel=null;getSelection().removeAllRanges();dismiss()}
+}
+function deleteNote(i){
+ const old=notes[i]
+ let nextDead=tombstones
+ if(old&&(old.id||old.manduId)){
+  const tid=old.id||('m:'+old.manduId)
+  const dead=Object.assign({id:tid,deleted:true,deletedAt:Date.now()},old.manduId?{manduId:old.manduId}:{})
+  nextDead=tombstones.filter(t=>t.id!==tid)
+  nextDead.push(dead)
+  if(nextDead.length>2000){nextDead.sort((a,b)=>(a.deletedAt||0)-(b.deletedAt||0));nextDead=nextDead.slice(-2000)}
+ }
+ return persist(notes.filter((_,k)=>k!==i),nextDead)
 }
 function jumpNote(i){
  if(notes[i].bookmark&&positions[i]){
@@ -455,17 +492,19 @@ function editNote(n,i){
  const value=Object.assign({},n)
  const memo=make(list,'textarea');memo.rows=3;memo.maxLength=8000;memo.placeholder='写下想法…';memo.value=n.memo||''
  const row=make(list,'div')
- swatches(row,c=>{
-   value.color=c
-   if(value.manduId){value.sourceColor=palette[c].slice(1);value.bgColor=value.under?'':value.sourceColor+'66';value.textColor=''}
-   showStyle()
- })
- const style=button(row,'',()=>{value.under=!value.under;if(value.manduId){value.underline=value.under?'solid':'';value.bgColor=value.under?'':color(value).slice(1)+'66'}showStyle()})
- function showStyle(){style.textContent=value.under?'划线':'高亮';style.style.borderBottom='4px solid '+color(value);list.querySelector('blockquote').style.borderColor=color(value)}
+ swatches(row,c=>{value.color=c;applyManduStyle(value,false);showStyle()})
+ const style=button(row,'',()=>{value.under=!value.under;applyManduStyle(value,true);showStyle()})
+ function showStyle(){const tint=color(value).slice(0,7);style.textContent=value.under?'划线':'高亮';style.style.borderBottom='4px solid '+tint;list.querySelector('blockquote').style.borderColor=tint}
  showStyle()
  const actions=make(list,'div')
  if(i>=0){
-   button(actions,'删除',()=>{if(persist(notes.filter((_,k)=>k!==i)))window.showNotes()})
+   let armed=0
+   const disarm=()=>{clearTimeout(armed);armed=0;del.textContent='删除';del.classList.remove('danger')}
+   const del=button(actions,'删除',()=>{
+     if(!armed){del.textContent='确认删除';del.classList.add('danger');armed=setTimeout(disarm,4000);return}
+     disarm()
+     if(deleteNote(i))window.showNotes()
+   })
    // Until the body of an imported article is saved there is nothing to bind the excerpt to.
    if(!excerpts)button(actions,'重新定位',()=>{dismiss();repair=i;action('请重新选中文字 · 取消',()=>{repair=-1})})
  }
@@ -596,12 +635,13 @@ function choose(c,under,memo){
  if(!picked)return
  let id=repair>=0?repair:positions.findIndex(n=>n&&n.start===picked.start&&n.end===picked.end)
  let item=Object.assign({color:c,under,time:Date.now()},notes[id]||{},picked)
- if(repair<0&&!memo){item.color=c;item.under=under}
+ if(repair<0&&!memo){item.color=c;item.under=under;applyManduStyle(item,false)}
  getSelection().removeAllRanges()
  if(memo)editNote(item,id);else save(item,id)
 }
 window.quickMark=kind=>choose(0,kind===1,kind===2)
-document.addEventListener('selectionchange',()=>{
+function syncSelection(){
+ selTimer=0
  if(!sheet.hidden)return
  const picked=capture()
  if(!picked){if(mode==='select'){tool.hidden=true;mode=''}return}
@@ -611,6 +651,16 @@ document.addEventListener('selectionchange',()=>{
  button(tool,'划线',()=>choose(0,true,false))
  button(tool,'笔记',()=>choose(0,false,true))
  button(tool,'目录',()=>{const el=blocks[picked.index];getSelection().removeAllRanges();dismiss();window.addHeading(el)})
+}
+document.addEventListener('selectionchange',()=>{
+ clearTimeout(selTimer);selTimer=0
+ if(!sheet.hidden)return
+ const s=getSelection()
+ if(!s||!s.rangeCount||s.isCollapsed||!body.contains(s.anchorNode)||!body.contains(s.focusNode)){
+  if(mode==='select'){tool.hidden=true;mode=''}
+  return
+ }
+ selTimer=setTimeout(syncSelection,80)
 })
 tool.addEventListener('touchstart',e=>{
  const b=e.target.closest('button')
@@ -652,7 +702,17 @@ document.addEventListener('click',e=>{
  previous=a
  action('返回正文',()=>{scrollTo(0,y);flash(a);previous=null})
 })
-if(body.querySelector('.formula')||/\\[(\[]|\$\$|\$[^$\n]+\$/.test(body.textContent)){
+function hasMath(text){
+ if(/\\[(\[]|\$\$[\s\S]+?\$\$/.test(text))return true
+ const re=/(^|[^\\$])\$([^\s$\n](?:[^$\n]*?[^\s$\n])?)\$(?![0-9$])/g
+ let m
+ while((m=re.exec(text))){
+  if(!/^\d+(?:[.,]\d+)*(?:\s|[，。、；：！？（）【】《》,.!?;:()\/~—–…]|[\u4e00-\u9fff])/.test(m[2]))return true
+  re.lastIndex=Math.max(m.index+1,re.lastIndex-2)
+ }
+ return false
+}
+if(body.querySelector('.formula')||hasMath(body.textContent)){
  window.MathJax={
     tex:{inlineMath:[['\\(','\\)'],['$','$']],displayMath:[['\\[','\\]'],['$$','$$']],processEscapes:true,maxBuffer:12000,packages:{'[-]':['autoload','require','html','configmacros']}},
     svg:{fontCache:'local'},options:{enableMenu:false,skipHtmlTags:['script','noscript','style','textarea','pre','code']},

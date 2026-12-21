@@ -1,9 +1,9 @@
 """Produce a side-by-side QA APK with a temporary synthetic shelf. Run on a disposable emulator."""
 from pathlib import Path
-import shutil,subprocess
+import os,re,shutil,subprocess
 p=Path('qa')
 p.mkdir(exist_ok=True)
-for src in ('Archive.java','ManduMarks.java','ManduImport.java','LanBlocks.java','LanSync.java','LanLobby.java','LanIdentity.java','ShelfMerge.java','PendingImport.java','Zhihu.java','Search.java','AndroidManifest.xml','build.sh','res','assets'):
+for src in ('Archive.java','ManduMarks.java','ManduImport.java','LanBlocks.java','LanSync.java','LanLobby.java','LanIdentity.java','ShelfMerge.java','PendingImport.java','Zhihu.java','Search.java','ShelfIndex.java','MarkdownExport.java','AndroidManifest.xml','build.sh','res','assets'):
  if Path(src).is_dir():shutil.copytree(src,p/src,dirs_exist_ok=True)
  else:shutil.copy(src,p/src)
 m=p/'AndroidManifest.xml'
@@ -51,4 +51,7 @@ int loadId;''')
 s=s.replace('prefs.edit().putString(reviewKey(url),message).apply();','android.util.Log.i("LeafTest","review "+message+" halt="+halt);prefs.edit().putString(reviewKey(url),message).apply();')
 
 (p/'Main.java').write_text(s)
-subprocess.run(['bash','build.sh','qa'],cwd=p,check=True)
+env=dict(os.environ)
+if re.match(r'^[A-Za-z]:',env.get('ANDROID_HOME','')):
+ env['ANDROID_HOME']='/'+env['ANDROID_HOME'][0].lower()+env['ANDROID_HOME'][2:].replace('\\','/')
+subprocess.run([os.environ.get('BASH','bash'),'build.sh','qa'],cwd=p,check=True,env=env)
