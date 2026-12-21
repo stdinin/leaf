@@ -15,10 +15,11 @@ final class ManduDeviceTest {
     static void run(Main a){
         File folder=a.getFilesDir(),file=new File(folder,"fixture.md");
         if(!file.isFile()||!new File(folder,"expected.json").isFile())return;
-        a.worker.execute(()->{
+        // Must not run on a.worker (single-threaded): importMandu() dispatches its work onto a.worker.
+        new Thread(()->{
             try{exercise(a,file,new JSONObject(Main.read(new File(folder,"expected.json"))));}
             catch(Throwable e){Log.e(TAG,"FAIL",e);}
-        });
+        },"ManduDeviceTest").start();
     }
     static void exercise(Main a,File file,JSONObject expected)throws Exception{
         // Keeps the run offline: Zhihu links wait for a later moment, and the other addresses are not reviewed automatically.

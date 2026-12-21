@@ -1,3 +1,10 @@
+# 0.7.6 慢读标注导入增强
+
+- 解析器与 JVM 单测：`bash check_mandu.sh`、`bash check_archive.sh`、`bash check_merge.sh` 全通过。覆盖 0.7.5 黄金 `manduId` 兼容（升级后重复导入不产生重复标注）、单条坏记录容错、缺失结束标记恢复、多种日期/颜色写法、链接归一与调色板按色相归类。
+- 浏览器定位与配色回归：`python test_mandu_marks.py`（新增 14 项，含重复句按导出顺序消歧、全角/零宽字符、脚注、行内公式、单字差异、NFKC 多字符展开如省略号 `…`、8 位 `sourceColor`、浅色/夜间配色切换与无正文占位页）以及 `test.py`、`test_marks.py`、`test_extra.py`、`test_capture.py`、`test_pending.py`、`test_profile.py`、`test_zhihu.py`、`test_reader_viewport.py` 全部通过。
+- Android 15 x86_64 模拟器端到端验证：通过 `python test_mandu_android.py` 构建隔离包 `studio.leaf.reader.manduqa`，推入 118 条标注 / 34 篇文章的夹具（含 2 条异常记录）运行 `ManduDeviceTest`：全部通过（118 条导入、5 篇已存正文精准高亮、29 篇缺失正文自动入待读队列、重复导入新增 0 跳过 118、补存正文后 4 条标注迁移并清理占位页、备份还原后 118 条标注与 28 占位页完整保留）。
+- 覆盖升级验证：在 Android 15 模拟器上先安装真机基线 `studio.leaf.reader.preview` 0.7.5（`versionCode=13`），再使用同一 `.p12` 密钥（SHA-256 `74aeb725174bce97d1fa3cf43b95aaa4300926c36553c300bef5d9b8fd915f3d`）签名的 `Leaf-0.7.6-preview.apk`（`versionCode=14`）执行 `adb install -r` 覆盖安装并启动，版本更新成功且无崩溃。
+
 # 0.7.5 慢读标注导入
 
 - 运行 bash check_mandu.sh 可验证模板、字段、时区、重复导入与输入校验。传入导出的 Markdown 文件作为参数可核对记录数。针对本次提供的文件实测读取 118 条，按链接识别为 34 篇，22 条包含笔记。

@@ -83,9 +83,9 @@ function indexArticle(body,blocks,source){
  }
  let loose=null,origin=[]
  function relaxed(){
-  if(loose)return loose
+  if(loose!==null)return loose
   loose=''
-  for(let i=0;i<all.length;i++){const part=fold(all[i]);if(part){origin.push(i);loose+=part}}
+  for(let i=0;i<all.length;i++){const part=fold(all[i]);for(let j=0;j<part.length;j++){origin.push(i);loose+=part[j]}}
   return loose
  }
  const spot=(start,end)=>anchor(origin[start],origin[end-1]+(all.charCodeAt(origin[end-1])>=0xd800&&all.charCodeAt(origin[end-1])<0xdc00?2:1))
@@ -375,14 +375,14 @@ function markStyle(n){
  const bare=imported&&!n.sourceColor&&!n.bgColor&&!n.textColor&&!n.under
  const night=imported&&doc.classList.contains('night')
  const wash=hex(n.bgColor)
- const base=n.sourceColor?color(n):wash?wash.slice(0,7):color(n)
+ const base=(n.sourceColor?color(n):wash||color(n)).slice(0,7)
  const tint=bare?'#8a8a8a':night?lift(base):color(n)
  const underline=n.under?(['wavy','dashed'].includes(n.underline)?n.underline:'solid'):bare?'dotted':''
  let foreground=imported&&n.textColor?hex(n.textColor):''
  if(foreground&&night)foreground=lift(foreground)
  // A mark that is washed in daylight keeps a lighter wash at night; an underlined mark keeps its line.
  const washed=wash||!n.under&&!foreground&&n.sourceColor
- const background=!imported?(n.under?'':tint+'66'):night?(washed?tint+'59':''):wash||(!n.under&&!foreground&&n.sourceColor?tint+'66':'')
+ const background=!imported?(n.under?'':tint+'66'):night?(washed?tint.slice(0,7)+'59':''):wash||(!n.under&&!foreground&&n.sourceColor?tint.slice(0,7)+'66':'')
  return {color:tint,foreground,background,underline,legacy:!imported}
 }
 function paint(){

@@ -120,5 +120,13 @@ with sync_playwright() as pl:
  p.get_by_text('删除',exact=True).wait_for()
  assert p.get_by_text('重新定位',exact=True).count()==0
  print('PASS article without a body explains what happens next and offers nothing to rebind')
+ # NFKC multi-char expansion (ellipsis U+2026 -> '...') must not shift origin offsets; 8-digit sourceColor stays valid CSS.
+ load(json.dumps([note('此处省略…后面这段含全角数字１２３依然要准确高亮。',sourceColor='ff9922cc')]),
+      content='<p>先来一段带省略号…的导语。</p><p>此处省略…后面这段含全角数字123依然要准确高亮。</p>')
+ assert text(0)=='此处省略…后面这段含全角数字123依然要准确高亮。'
+ assert mark(0,['backgroundColor'])==[(255,153,34,round(0x66/255,2))]
+ p.evaluate("layout(true,'#111111',28,210,35,true)")
+ assert mark(0,['backgroundColor'])==[(255,214,167,round(0x59/255,2))]
+ print('PASS NFKC multi-char expansion (ellipsis) and 8-digit sourceColor')
  assert not errors,errors
  browser.close()
