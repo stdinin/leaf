@@ -35,14 +35,19 @@ final class ManduImport {
         return index;
     }
 
+    /** Links of annotated articles that still have no body. The caller queues them, and the pending queue saves them. */
+    final List<String> missing=new ArrayList<>();
+
     String load(InputStream source)throws Exception{
-        List<ManduMarks.Entry> entries=ManduMarks.read(source);
+        ManduMarks.Parsed parsed=ManduMarks.read(source);
+        List<ManduMarks.Entry> entries=parsed.entries;
         Map<String,List<ManduMarks.Entry>> groups=new LinkedHashMap<>();
-        for(ManduMarks.Entry entry:entries)groups.computeIfAbsent(ManduMarks.key(entry.url),k->new ArrayList<>()).add(entry);
+        for(ManduMarks.Entry entry:entries)groups.computeIfAbsent(entry.group,k->new ArrayList<>()).add(entry);
         Map<String,List<Article>> catalog=index();
         SharedPreferences.Editor changes=app.prefs.edit(),undo=app.prefs.edit();
         List<File> created=new ArrayList<>();
-        int added=0,matched=0,waiting=0;
+        missing.clear();
+        int added=0,matched=0,unlinked=0;
         long nextId=System.currentTimeMillis();
         boolean success=false;
         try{
@@ -51,20 +56,20 @@ final class ManduImport {
                 List<Article> versions=catalog.get(group.getKey());
                 ManduMarks.Entry first=group.getValue().get(0);
                 Article target=versions==null?null:versions.get(0);
+                String url=first.linked?app.normalize(first.link):"";
                 JSONArray incoming=new JSONArray();
                 for(ManduMarks.Entry record:group.getValue())incoming.put(record.note);
                 if(target==null){
                     String id;
                     do{id=Long.toString(nextId++);}while(new File(app.shelf,id).exists()||new File(app.shelf,"trash-"+id).exists());
                     File dir=new File(app.shelf,id);
-                    JSONObject meta=new JSONObject().put("url",app.normalize(first.url)).put("title",first.title)
+                    JSONObject meta=new JSONObject().put("url",url).put("title",first.title)
                         .put("source","慢读标注").put("strategy","慢读标注").put(ManduMarks.EXCERPTS,true)
                         .put("date",new SimpleDateFormat("MM月dd日",Locale.CHINA).format(new Date()));
-                    String url=meta.getString("url");
                     File staged=Files.createTempDirectory(app.shelf.toPath(),"mandu-").toFile();
                     try{
                         Main.write(new File(staged,"meta"),meta.toString());
-                        Main.write(new File(staged,"body"),"<p>已导入此文章的慢读标注。保存原网页正文后，标注会自动关联到文章。</p>"+
+                        Main.write(new File(staged,"body"),"<p>已导入此文章的慢读标注。正文保存后，标注会自动关联到原文。</p>"+
                             (Main.valid(url)?"<p><a href=\""+Main.escape(url)+"\">打开原网页</a></p>":""));
                         Files.move(staged.toPath(),dir.toPath(),StandardCopyOption.ATOMIC_MOVE);
                         created.add(dir);
@@ -77,10 +82,12 @@ final class ManduImport {
                 int count=ManduMarks.append(notes,incoming);
                 if(count>0){
                     added+=count;
-                    if(target.excerptsOnly())waiting+=count;else matched+=count;
+                    if(!target.excerptsOnly())matched+=count;else if(!Main.valid(url))unlinked+=count;
                     changes.putString(pref,notes.toString());
                     if(before==null)undo.remove(pref);else undo.putString(pref,before);
                 }
+                // Collected on every import, so an article that failed to save last time is tried again.
+                if(target.excerptsOnly()&&Main.valid(url)&&!missing.contains(url))missing.add(url);
             }
             if(!created.isEmpty())changes.putBoolean(WAITING,true);
             if(!changes.commit()){
@@ -88,10 +95,14 @@ final class ManduImport {
                 throw new IOException("标注写入失败，请检查设备剩余空间");
             }
             success=true;
-        }finally{if(!success)for(File dir:created)Main.remove(dir);}
-        return "读取 "+entries.size()+" 条，涉及 "+groups.size()+" 篇文章。\n新增 "+added+" 条，跳过重复 "+(entries.size()-added)+" 条。"+
-            (matched>0?"\n已关联本地正文 "+matched+" 条。":"")+
-            (waiting>0?"\n"+waiting+" 条已保留在标注列表，保存原文后自动关联。":"");
+        }finally{if(!success){missing.clear();for(File dir:created)Main.remove(dir);}}
+        String report="读取 "+entries.size()+" 条，涉及 "+groups.size()+" 篇文章。\n新增 "+added+" 条，跳过重复 "+(entries.size()-added)+" 条。";
+        if(matched>0)report+="\n已关联本地正文 "+matched+" 条。";
+        if(!missing.isEmpty())report+="\n有 "+missing.size()+" 篇文章还没有正文，已加入待读自动保存，存好后标注会自动关联到原文。";
+        if(unlinked>0)report+="\n"+unlinked+" 条标注所属的文章没有可用链接，已保留在标注列表。";
+        if(!parsed.issues.isEmpty())
+            report+="\n\n另有 "+parsed.issues.size()+" 条记录未能完整识别：\n"+android.text.TextUtils.join("\n",parsed.issues.subList(0,Math.min(3,parsed.issues.size())));
+        return report;
     }
 
     /** Run on the shelf worker after committing a body. Copies marks before removing excerpt records. */

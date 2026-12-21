@@ -1,5 +1,7 @@
 ;(()=>{
 const body=document.getElementById('article'),head=document.getElementById('headline')
+// An article that only holds imported excerpts is marked data-excerpt until its real body is saved.
+const excerpts=body.hasAttribute('data-excerpt')
 const doc=document.documentElement
 const nonce=document.currentScript.nonce
 let changed=false
@@ -18,7 +20,7 @@ window.readerChrome=shown=>{
  move(before)
 }
 window.layout=(night,color,size,line,margin,sans,tabletWidth)=>{
- const before=spot()
+ const before=spot(),was=doc.classList.contains('night')
  doc.classList.toggle('night',night)
  doc.style.backgroundColor=color
  doc.style.fontSize=size+'px'
@@ -27,6 +29,7 @@ window.layout=(night,color,size,line,margin,sans,tabletWidth)=>{
  if(tabletWidth)doc.style.setProperty('--tablet-width',tabletWidth+'px')
  doc.style.fontFamily=sans?'system-ui':'Song,serif'
  move(before)
+ if(was!==!!night)paint()
 }
 let block=0
 const ui=document.createElement('div')
@@ -57,7 +60,7 @@ div button:last-child{color:inherit}
 div button:first-child{white-space:pre-line}
 </style><section hidden><header><b>标注列表</b><button>关闭</button></header><main></main></section><aside hidden><button>标注</button></aside>`
 // A normalized text index independent of spans, layout, highlight wrappers and font size.
-function indexArticle(body,blocks){
+function indexArticle(body,blocks,source){
  const nodes=[],walk=document.createTreeWalker(body,NodeFilter.SHOW_TEXT)
  let node,all=''
  while((node=walk.nextNode())){
@@ -70,6 +73,143 @@ function indexArticle(body,blocks){
  }
  function anchor(start,end){
    return {start,end,quote:all.slice(start,end),prefix:all.slice(Math.max(0,start-32),start),suffix:all.slice(end,end+32)}
+ }
+ // An excerpt copied by another reader is looked for again with compatibility forms folded and invisible marks removed.
+ const INVISIBLE=/[\u00ad\u200b-\u200f\u2060-\u2064\ufeff\ufffe\uffff]/
+ function fold(text){
+  let out=''
+  for(let i=0;i<text.length;i++){const part=text[i].normalize('NFKC');for(let j=0;j<part.length;j++)if(!INVISIBLE.test(part[j]))out+=part[j]}
+  return out
+ }
+ let loose=null,origin=[]
+ function relaxed(){
+  if(loose)return loose
+  loose=''
+  for(let i=0;i<all.length;i++){const part=fold(all[i]);if(part){origin.push(i);loose+=part}}
+  return loose
+ }
+ const spot=(start,end)=>anchor(origin[start],origin[end-1]+(all.charCodeAt(origin[end-1])>=0xd800&&all.charCodeAt(origin[end-1])<0xdc00?2:1))
+ function places(text,part){
+  const found=[]
+  for(let at=text.indexOf(part);at>=0;at=text.indexOf(part,at+1)){found.push(at);if(found.length>=2000)break}
+  return found
+ }
+ const exact=new Map()
+ function starts(n,i){
+  if(!exact.has(i)){
+   const key=n.quote||n.text.replace(/[\s\u200b\u00ad]/g,'')
+   exact.set(i,key?places(all,key):[])
+  }
+  return exact.get(i)
+ }
+ let way=null
+ // Exported annotations are listed in one reading direction. It tells apart a sentence that repeats.
+ function reading(){
+  if(way===null){
+   const at=(source||[]).map((n,j)=>n.manduId?starts(n,j):[]).filter(own=>own.length===1).map(own=>own[0])
+   let up=0,down=0
+   for(let j=1;j<at.length;j++)at[j]>=at[j-1]?up++:down++
+   way=at.length<2?0:up>=.8*(up+down)?1:down>=.8*(up+down)?-1:0
+  }
+  return way
+ }
+ function pick(found,i,prior){
+  if(found.length===1)return found[0]
+  found=found.slice().sort((a,b)=>a.start-b.start)
+  const direction=reading()
+  if(!direction)return null
+  // In reading order an annotation lies between the notes listed before and after it.
+  const earlier=high=>{for(let j=high;j>=0;j--)if(prior&&prior[j]&&source[j]&&source[j].manduId)return prior[j].start;return null}
+  const later=low=>{for(let j=low;j<source.length;j++)if(source[j]&&source[j].manduId){const own=starts(source[j],j);if(own.length===1)return own[0]}return null}
+  const low=direction>0?earlier(i-1):later(i+1),high=direction>0?later(i+1):earlier(i-1)
+  const inside=found.filter(p=>(low===null||p.start>=low)&&(high===null||p.start<=high))
+  if(inside.length===1)return inside[0]
+  if(inside.length)return direction>0?inside[0]:inside[inside.length-1]
+  return null
+ }
+ // Same beginning and end, with a formula, footnote or another small difference tolerated between them.
+ function ends(free,want){
+  const length=want.length,found=[]
+  for(const size of [16,10,6]){
+   if(size*2>length)continue
+   const slack=Math.max(4,length*.1)
+   for(const a of places(free,want.slice(0,size)))for(const b of places(free,want.slice(length-size))){
+    if(b<a+size||Math.abs(b+size-(a+length))>slack)continue
+    const place=spot(a,b+size)
+    if(!found.some(p=>p.start===place.start&&p.end===place.end))found.push(place)
+   }
+   if(found.length)break
+  }
+  return found
+ }
+ // Least change between the excerpt and any stretch of a window. The stretch may start anywhere.
+ // Article text the excerpt lacks, such as a formula, is one gap whatever its length. Excerpt text the
+ // article lacks costs per character, and a replaced character costs more than a missing one.
+ const FAR=1<<29
+ function stretch(text,want,from,to){
+  const size=to-from
+  let m=new Int32Array(size+1),x=new Int32Array(size+1),y=new Int32Array(size+1).fill(FAR)
+  m.fill(FAR);m[0]=0
+  for(let i=1;i<=want.length;i++){
+   const mm=new Int32Array(size+1).fill(FAR),xx=new Int32Array(size+1).fill(FAR),yy=new Int32Array(size+1).fill(FAR)
+   yy[0]=i*2
+   for(let j=1;j<=size;j++){
+    const matched=Math.min(m[j-1],x[j-1],y[j-1])
+    mm[j]=matched+(want[i-1]===text[from+j-1]?0:3)
+    xx[j]=Math.min(mm[j-1]+6,xx[j-1],yy[j-1]+6)
+    yy[j]=Math.min(m[j],x[j],y[j])+2
+   }
+   m=mm;x=xx;y=yy
+  }
+  let cost=FAR,end=from
+  for(let j=1;j<=size;j++){const best=Math.min(m[j],x[j]);if(best<cost){cost=best;end=from+j}}
+  return {cost,end}
+ }
+ const reverse=text=>text.split('').reverse().join('')
+ function align(free,want){
+  const length=want.length,step=length<40?4:8,hits=[]
+  let weight=0
+  for(let offset=0;offset+step<=length;offset+=step){
+   const found=places(free,want.slice(offset,offset+step))
+   if(found.length){weight+=step;for(const at of found)hits.push([at-offset,offset,at])}
+  }
+  if(weight<length*.5)return []
+  const votes=new Map()
+  for(const [start] of hits){const bin=Math.floor(start/3);votes.set(bin,(votes.get(bin)||0)+1)}
+  let bin=0,top=0
+  for(const [k,count] of votes){const near=(votes.get(k-1)||0)+count+(votes.get(k+1)||0);if(near>top){top=near;bin=k}}
+  const centre=bin*3,drift=Math.min(200,Math.max(24,length*.3))
+  let first=null,last=null
+  for(const hit of hits){
+   if(Math.abs(hit[0]-centre)>12)continue
+   if(!first||hit[1]<first[1])first=hit
+   if(!last||hit[1]>last[1])last=hit
+  }
+  if(!first)return []
+  // Text the article has and the excerpt lacks, such as a longer formula, shifts later chunks to the right.
+  let to=last[2]+step
+  for(const hit of hits)if(hit[0]>=first[0]-12&&hit[0]<=first[0]+drift)to=Math.max(to,hit[2]+step)
+  const head=Math.max(0,first[2]-first[1])
+  if(length>1500)return [spot(head,Math.min(free.length,to))]
+  const from=Math.max(0,head-8)
+  to=Math.min(free.length,to+8,from+length*1.6+drift+32)
+  if(to-from<Math.min(length,4))return []
+  // A formula or footnote may sit in the excerpt's way: longer excerpts forgive more missing words.
+  const limit=length<8?5:length<12?12:Math.max(16,Math.min(80,length))
+  const forward=stretch(free,want,from,to)
+  if(forward.cost>limit)return []
+  const start=forward.end-stretch(reverse(free.slice(from,forward.end)),reverse(want),0,forward.end-from).end
+  return forward.end-start<=length*1.6+32?[spot(start,forward.end)]:[]
+ }
+ function search(n,i,prior){
+  const free=relaxed(),want=fold(n.text.replace(/[\s\u200b\u00ad]/g,''))
+  if(want.length<6||!free.length)return null
+  const found=places(free,want).map(at=>spot(at,at+want.length))
+  if(found.length)return pick(found,i,prior)
+  const anchored=ends(free,want)
+  if(anchored.length)return pick(anchored,i,prior)
+  const fitted=align(free,want)
+  return fitted.length?pick(fitted,i,prior):null
  }
  function capture(range){
    let start=-1,end=0
@@ -86,28 +226,33 @@ function indexArticle(body,blocks){
    }
    return start<0?null:anchor(start,end)
  }
- function resolve(n){
-   const key=n.quote||n.text.replace(/[\s\u200b\u00ad]/g,'')
-   if(!key)return null
-   const legacy=!n.quote
-   let best=null,max=-1,tie=false
-   const block=blocks[n.index]
-   const first=legacy&&block&&nodes.find(t=>block.contains(t.node))
-   const last=first&&nodes.slice().reverse().find(t=>block.contains(t.node))
-   for(let start=all.indexOf(key);start>=0;start=all.indexOf(key,start+1)){
-     const end=start+key.length
-     let score=0
-     if(legacy&&first&&start>=first.begin&&start<last.end)score=1
-     if(!legacy){
-       const a=n.prefix||'',b=n.suffix||''
-       for(let i=1;i<=a.length&&a[a.length-i]===all[start-i];i++)score++
-       for(let i=0;i<b.length&&b[i]===all[end+i];i++)score++
-       if(start===n.start&&score===a.length+b.length)return anchor(start,end)
-     }
-     if(score>max){best=start;max=score;tie=false}
-     else if(score===max)tie=true
+ function resolve(n,i,prior){
+  const key=n.quote||n.text.replace(/[\s\u200b\u00ad]/g,'')
+  if(!key)return null
+  const legacy=!n.quote
+  let best=null,max=-1,tie=false
+  const block=blocks[n.index]
+  const first=legacy&&block&&nodes.find(t=>block.contains(t.node))
+  const last=first&&nodes.slice().reverse().find(t=>block.contains(t.node))
+  for(const start of starts(n,i)){
+   const end=start+key.length
+   let score=0
+   if(legacy&&first&&start>=first.begin&&start<last.end)score=1
+   if(!legacy){
+     const a=n.prefix||'',b=n.suffix||''
+     for(let k=1;k<=a.length&&a[a.length-k]===all[start-k];k++)score++
+     for(let k=0;k<b.length&&b[k]===all[end+k];k++)score++
+     if(start===n.start&&score===a.length+b.length)return anchor(start,end)
    }
-   return best===null||tie?null:anchor(best,best+key.length)
+   if(score>max){best=start;max=score;tie=false}
+   else if(score===max)tie=true
+  }
+  if(best!==null&&!tie)return anchor(best,best+key.length)
+  if(!legacy)return null
+  // An excerpt from 慢读: repeated words are told apart by reading order, small differences are tolerated.
+  if(!n.manduId)return null
+  if(tie)return pick(starts(n,i).map(start=>anchor(start,start+key.length)),i,prior)
+  return search(n,i,prior)
  }
  function render(entries){
    const ordered=entries.filter(e=>e.loc).sort((a,b)=>a.loc.start-b.loc.start)
@@ -217,20 +362,36 @@ function action(label,fn){
 }
 function hex(value){return typeof value==='string'&&/^[0-9a-f]{6}([0-9a-f]{2})?$/i.test(value)?'#'+value:''}
 function color(n){return hex(n.sourceColor)||hex(n.textColor)||palette[n.color]||palette[0]}
+// 慢读 colours are chosen for white paper. At night they are lightened, as the swatches of the theme are.
+function lift(tint){
+ if(!/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(tint))return tint
+ const value=parseInt(tint.slice(1,7),16)
+ const mix=channel=>Math.round(channel+(255-channel)*.6).toString(16).padStart(2,'0')
+ return '#'+mix(value>>16&255)+mix(value>>8&255)+mix(value&255)+tint.slice(7)
+}
 function markStyle(n){
- const tint=color(n)
  const imported=!!n.manduId
- const underline=n.under?(['wavy','dashed'].includes(n.underline)?n.underline:'solid'):''
- const foreground=hex(n.textColor)
- const explicit=hex(n.bgColor)
- const background=imported?(explicit||(!n.under&&!foreground&&n.sourceColor?tint+'66':'')):(n.under?'':tint+'66')
+ // A mark without colour, text colour or line is drawn as a dashed outline in 慢读.
+ const bare=imported&&!n.sourceColor&&!n.bgColor&&!n.textColor&&!n.under
+ const night=imported&&doc.classList.contains('night')
+ const wash=hex(n.bgColor)
+ const base=n.sourceColor?color(n):wash?wash.slice(0,7):color(n)
+ const tint=bare?'#8a8a8a':night?lift(base):color(n)
+ const underline=n.under?(['wavy','dashed'].includes(n.underline)?n.underline:'solid'):bare?'dotted':''
+ let foreground=imported&&n.textColor?hex(n.textColor):''
+ if(foreground&&night)foreground=lift(foreground)
+ // A mark that is washed in daylight keeps a lighter wash at night; an underlined mark keeps its line.
+ const washed=wash||!n.under&&!foreground&&n.sourceColor
+ const background=!imported?(n.under?'':tint+'66'):night?(washed?tint+'59':''):wash||(!n.under&&!foreground&&n.sourceColor?tint+'66':'')
  return {color:tint,foreground,background,underline,legacy:!imported}
 }
 function paint(){
  for(const m of body.querySelectorAll('mark[data-leaf]'))m.replaceWith(document.createTextNode(m.textContent))
  body.normalize()
- const idx=indexArticle(body,blocks)
- positions=notes.map(n=>idx.resolve(n))
+ const idx=indexArticle(body,blocks,notes)
+ positions=[]
+ // Earlier positions feed the reading order that tells a repeated sentence apart.
+ notes.forEach((n,i)=>{positions[i]=idx.resolve(n,i,positions)})
  idx.render(notes.map((n,i)=>({id:i,loc:n.bookmark?null:positions[i],memo:n.memo,...markStyle(n)})))
 }
 window.initNotes=raw=>{
@@ -276,7 +437,7 @@ function renderList(ids){
    const b=button(row,n.text,()=>jumpNote(i));b.style.borderLeft='3px solid '+color(n)
    if(n.memo)make(b,'small',n.memo)
    if(n.manduCreated)make(b,'small',n.manduCreated)
-   if(!positions[i])make(b,'small','位置待确认 · 点此重新定位')
+   if(!positions[i])make(b,'small',excerpts?'正文保存后自动定位':'位置待确认 · 点此重新定位')
    button(row,'编辑',()=>editNote(n,i))
  }
 }
@@ -305,7 +466,8 @@ function editNote(n,i){
  const actions=make(list,'div')
  if(i>=0){
    button(actions,'删除',()=>{if(persist(notes.filter((_,k)=>k!==i)))window.showNotes()})
-   button(actions,'重新定位',()=>{dismiss();repair=i;action('请重新选中文字 · 取消',()=>{repair=-1})})
+   // Until the body of an imported article is saved there is nothing to bind the excerpt to.
+   if(!excerpts)button(actions,'重新定位',()=>{dismiss();repair=i;action('请重新选中文字 · 取消',()=>{repair=-1})})
  }
  button(actions,'保存',()=>{value.memo=memo.value.trim();save(value,i)})
 }

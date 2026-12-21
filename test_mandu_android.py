@@ -1,5 +1,11 @@
-"""Test the document import, article linking and backup path in an isolated Android app."""
+"""Test the document import, article linking and backup path in an isolated Android app.
+
+Set BASH when Git Bash is not the first "bash" on PATH. Push tests/ManduDevice.fixture.md and .expected.json
+into the app's files folder as fixture.md and expected.json, then launch the app and read the ManduDevice log.
+"""
 from pathlib import Path
+import os
+import re
 import shutil
 import subprocess
 
@@ -11,11 +17,15 @@ for source in [*Path(".").glob("*.java"), Path("AndroidManifest.xml"), Path("bui
     else:
         shutil.copy2(source, dest / source.name)
 manifest = dest / "AndroidManifest.xml"
-manifest.write_text(manifest.read_text()
+manifest.write_text(manifest.read_text(encoding="utf-8")
     .replace('package="studio.leaf.reader"', 'package="studio.leaf.reader.manduqa"')
     .replace('android:name=".Main"', 'android:name="studio.leaf.reader.Main"')
-    .replace('<application ', '<application android:debuggable="true" '))
+    .replace('<application ', '<application android:debuggable="true" '), encoding="utf-8", newline="\n")
 shutil.copyfile("tests/ManduDeviceTest.fixture", dest / "ManduDeviceTest.java")
 main = dest / "Main.java"
-main.write_text(main.read_text().replace("home();autoBackup();", "home();ManduDeviceTest.run(this);", 1))
-subprocess.run(["bash", "build.sh", "qa"], cwd=dest, check=True)
+main.write_text(main.read_text(encoding="utf-8").replace("home();autoBackup();", "home();ManduDeviceTest.run(this);", 1), encoding="utf-8", newline="\n")
+env = dict(os.environ)
+if re.match(r"^[A-Za-z]:", env.get("ANDROID_HOME", "")):
+    # Git Bash splits PATH at the colon of a drive letter.
+    env["ANDROID_HOME"] = "/" + env["ANDROID_HOME"][0].lower() + env["ANDROID_HOME"][2:].replace("\\", "/")
+subprocess.run([os.environ.get("BASH", "bash"), "build.sh", "qa"], cwd=dest, check=True, env=env)

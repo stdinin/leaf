@@ -1,0 +1,2381 @@
+﻿# 慢读 标注导出 2026-12-13 23:10
+
+[[LEAF-MARK-V1]]
+TITLE=大模型训练中数据为什么比算力重要
+LINK=https://www.zhihu.com/question/290194582/answer/489271677
+CREATED=2025-02-02 01:01:07
+YEAR=2025
+MONTH=02
+DAY=02
+HOUR=01
+MINUTE=01
+SECOND=07
+COLOR=f7bc29
+BGCOLOR=f7bc2930
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+先说结论：模型的效果主要取决于数据质量，而不是模型规模。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=大模型训练中数据为什么比算力重要
+LINK=https://www.zhihu.com/question/290194582/answer/489271677
+CREATED=2024-03-03 02:02:14
+YEAR=2024
+MONTH=03
+DAY=03
+HOUR=02
+MINUTE=02
+SECOND=14
+COLOR=5fce92
+BGCOLOR=5fce9250
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+很多团队一上来就追求更大的模型，却忽略了训练数据的清洗与去重，结果再多的算力也换不来提升
+[[NOTE]]
+跨加粗
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=大模型训练中数据为什么比算力重要
+LINK=https://www.zhihu.com/question/290194582/answer/489271677
+CREATED=2025-04-04 03:03:21
+YEAR=2025
+MONTH=04
+DAY=04
+HOUR=03
+MINUTE=03
+SECOND=21
+COLOR=6caafa
+BGCOLOR=6caafa70
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+见的误区是把爬取到的网页直接入库。这些网页里充满导航栏、广告和重
+做法是先做语言识别，再按质量打分，最后才进入
+[[NOTE]]
+跨两段
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=大模型训练中数据为什么比算力重要
+LINK=https://www.zhihu.com/question/290194582/answer/489271677
+CREATED=2024-05-05 04:04:28
+YEAR=2024
+MONTH=05
+DAY=05
+HOUR=04
+MINUTE=04
+SECOND=28
+COLOR=fc8897
+BGCOLOR=fc889710
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+根据能量守恒，这一关系说明了质量和能量的等价性
+[[NOTE]]
+中间有公式
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=大模型训练中数据为什么比算力重要
+LINK=https://www.zhihu.com/question/290194582/answer/489271677
+CREATED=2025-06-06 05:05:35
+YEAR=2025
+MONTH=06
+DAY=06
+HOUR=05
+MINUTE=05
+SECOND=35
+COLOR=f38d30
+BGCOLOR=f38d3030
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+先说结论：模型的效果主要取决于数据质量，而不是模型规模。
+[[NOTE]]
+第二次出现
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=大模型训练中数据为什么比算力重要
+LINK=https://www.zhihu.com/question/290194582/answer/489271677
+CREATED=2024-07-07 06:06:42
+YEAR=2024
+MONTH=07
+DAY=07
+HOUR=06
+MINUTE=06
+SECOND=42
+COLOR=f7bc29
+BGCOLOR=f7bc2950
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+数据配比同样重要，某一类数据过多会让模型产生偏科
+[[NOTE]]
+中间有脚注
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=大模型训练中数据为什么比算力重要
+LINK=https://www.zhihu.com/question/290194582/answer/489271677
+CREATED=2025-08-08 07:07:49
+YEAR=2025
+MONTH=08
+DAY=08
+HOUR=07
+MINUTE=07
+SECOND=49
+COLOR=36bac7
+BGCOLOR=36bac770
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+在实际项目中，清洗环节往往消耗了 80%以上的时间
+[[NOTE]]
+全角转半角，少了结尾
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=大模型训练中数据为什么比算力重要
+LINK=https://www.zhihu.com/question/290194582/answer/489271677
+CREATED=2024-09-09 08:08:56
+YEAR=2024
+MONTH=09
+DAY=09
+HOUR=08
+MINUTE=08
+SECOND=56
+COLOR=
+BGCOLOR=
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这段文字在正文里并不存在，用来验证找不到的情况
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=专栏：读书方法
+LINK=https://zhuanlan.zhihu.com/p/26377629?utm_psn=1
+CREATED=2025-10-10 09:09:03
+YEAR=2025
+MONTH=10
+DAY=10
+HOUR=09
+MINUTE=09
+SECOND=03
+COLOR=f7bc29
+BGCOLOR=f7bc2930
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+读书不是为了记住每一句话，而是为了在需要的时候知道去哪里找
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=专栏：读书方法
+LINK=https://zhuanlan.zhihu.com/p/26377629?utm_psn=1
+CREATED=2024-11-11 10:10:10
+YEAR=2024
+MONTH=11
+DAY=11
+HOUR=10
+MINUTE=10
+SECOND=10
+COLOR=fc8897
+BGCOLOR=fc889750
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+做笔记的价值在于用自己的话重写一遍。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=专栏：读书方法
+LINK=https://zhuanlan.zhihu.com/p/26377629?utm_psn=1
+CREATED=2025-12-12 11:11:17
+YEAR=2025
+MONTH=12
+DAY=12
+HOUR=11
+MINUTE=11
+SECOND=17
+COLOR=6caafa
+BGCOLOR=6caafa70
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+重读比新读更重要
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=只有一条摘录的回答
+LINK=http://www.zhihu.com/answer/3?utm_source=x
+CREATED=2024-01-13 12:12:24
+YEAR=2024
+MONTH=01
+DAY=13
+HOUR=12
+MINUTE=12
+SECOND=24
+COLOR=5fce92
+BGCOLOR=5fce9210
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+短回答的正文
+[[NOTE]]
+这条有笔记
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=只有一条摘录的回答
+LINK=http://www.zhihu.com/answer/3?utm_source=x
+CREATED=2025-02-14 13:13:31
+YEAR=2025
+MONTH=02
+DAY=14
+HOUR=13
+MINUTE=13
+SECOND=31
+COLOR=f38d30
+BGCOLOR=f38d3030
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+
+[[NOTE]]
+只有笔记，没有摘录
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=带追踪参数的链接
+LINK=https://www.zhihu.com/question/10/answer/20?utm_source=wechat&utm_medium=social
+CREATED=2024-03-15 14:14:38
+YEAR=2024
+MONTH=03
+DAY=15
+HOUR=14
+MINUTE=14
+SECOND=38
+COLOR=f7bc29
+BGCOLOR=f7bc2950
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+参数不同，文章相同
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=带追踪参数的链接
+LINK=https://www.zhihu.com/question/10/answer/20?utm_source=wechat&utm_medium=social
+CREATED=2025-04-16 15:15:45
+YEAR=2025
+MONTH=04
+DAY=16
+HOUR=15
+MINUTE=15
+SECOND=45
+COLOR=36bac7
+BGCOLOR=36bac770
+TEXTCOLOR=
+UNDERLINE=wavy
+[[TEXT]]
+第二段文字
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=http、www 和井号都不影响配对
+LINK=http://example.com/a/1?utm_source=x#top
+CREATED=2024-05-17 16:16:52
+YEAR=2024
+MONTH=05
+DAY=17
+HOUR=16
+MINUTE=16
+SECOND=52
+COLOR=
+BGCOLOR=
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+通用网站的文章
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=http、www 和井号都不影响配对
+LINK=http://example.com/a/1?utm_source=x#top
+CREATED=2025-06-18 17:17:59
+YEAR=2025
+MONTH=06
+DAY=18
+HOUR=17
+MINUTE=17
+SECOND=59
+COLOR=
+BGCOLOR=
+TEXTCOLOR=ff0000ff
+UNDERLINE=dashed
+[[TEXT]]
+第二段文字
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=注意力机制的直观理解
+LINK=https://www.example.com/notes/0
+CREATED=2024-07-19 18:18:06
+YEAR=2024
+MONTH=07
+DAY=19
+HOUR=18
+MINUTE=18
+SECOND=06
+COLOR=f7bc29
+BGCOLOR=f7bc2950
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 1 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+这是第 1 条笔记
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=注意力机制的直观理解
+LINK=https://www.example.com/notes/0
+CREATED=2025-08-20 19:19:13
+YEAR=2025
+MONTH=08
+DAY=20
+HOUR=19
+MINUTE=19
+SECOND=13
+COLOR=5fce92
+BGCOLOR=5fce9270
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 1 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=注意力机制的直观理解
+LINK=https://www.example.com/notes/0
+CREATED=2024-09-21 20:20:20
+YEAR=2024
+MONTH=09
+DAY=21
+HOUR=20
+MINUTE=20
+SECOND=20
+COLOR=6caafa
+BGCOLOR=6caafa10
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 1 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=空记录
+LINK=https://www.example.com/empty/1
+CREATED=2024-01-01 00:00:00
+YEAR=2024
+MONTH=01
+DAY=01
+HOUR=00
+MINUTE=00
+SECOND=00
+COLOR=
+BGCOLOR=
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=注意力机制的直观理解
+LINK=https://www.example.com/notes/0
+CREATED=2025-10-22 21:21:27
+YEAR=2025
+MONTH=10
+DAY=22
+HOUR=21
+MINUTE=21
+SECOND=27
+COLOR=fc8897
+BGCOLOR=fc889730
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 1 篇文章里的第 4 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=为什么缓存这么难
+LINK=https://www.zhihu.com/question/200007/answer/900013
+CREATED=2024-11-23 22:22:34
+YEAR=2024
+MONTH=11
+DAY=23
+HOUR=22
+MINUTE=22
+SECOND=34
+COLOR=f7bc29
+BGCOLOR=f7bc2950
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 2 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=为什么缓存这么难
+LINK=https://www.zhihu.com/question/200007/answer/900013
+CREATED=2025-12-24 23:23:41
+YEAR=2025
+MONTH=12
+DAY=24
+HOUR=23
+MINUTE=23
+SECOND=41
+COLOR=5fce92
+BGCOLOR=5fce9270
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 2 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=为什么缓存这么难
+LINK=https://www.zhihu.com/question/200007/answer/900013
+CREATED=2024-01-25 00:24:48
+YEAR=2024
+MONTH=01
+DAY=25
+HOUR=00
+MINUTE=24
+SECOND=48
+COLOR=6caafa
+BGCOLOR=6caafa10
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 2 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=为什么缓存这么难
+LINK=https://www.zhihu.com/question/200007/answer/900013
+CREATED=2025-02-26 01:25:55
+YEAR=2025
+MONTH=02
+DAY=26
+HOUR=01
+MINUTE=25
+SECOND=55
+COLOR=fc8897
+BGCOLOR=fc889730
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 2 篇文章里的第 4 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=写给新手的 Vim 指南
+LINK=https://www.zhihu.com/question/200014/answer/900026
+CREATED=2024-03-27 02:26:02
+YEAR=2024
+MONTH=03
+DAY=27
+HOUR=02
+MINUTE=26
+SECOND=02
+COLOR=f7bc29
+BGCOLOR=f7bc2950
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 3 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=写给新手的 Vim 指南
+LINK=https://www.zhihu.com/question/200014/answer/900026
+CREATED=2025-04-28 03:27:09
+YEAR=2025
+MONTH=04
+DAY=28
+HOUR=03
+MINUTE=27
+SECOND=09
+COLOR=5fce92
+BGCOLOR=5fce9270
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 3 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=写给新手的 Vim 指南
+LINK=https://www.zhihu.com/question/200014/answer/900026
+CREATED=2024-05-01 04:28:16
+YEAR=2024
+MONTH=05
+DAY=01
+HOUR=04
+MINUTE=28
+SECOND=16
+COLOR=6caafa
+BGCOLOR=6caafa10
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 3 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=写给新手的 Vim 指南
+LINK=https://www.zhihu.com/question/200014/answer/900026
+CREATED=2025-06-02 05:29:23
+YEAR=2025
+MONTH=06
+DAY=02
+HOUR=05
+MINUTE=29
+SECOND=23
+COLOR=fc8897
+BGCOLOR=fc889730
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 3 篇文章里的第 4 条摘录，正文还没有保存。
+[[NOTE]]
+这是第 4 条笔记
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=读论文的三个习惯
+LINK=https://www.zhihu.com/question/200021/answer/900039
+CREATED=2024-07-03 06:30:30
+YEAR=2024
+MONTH=07
+DAY=03
+HOUR=06
+MINUTE=30
+SECOND=30
+COLOR=f7bc29
+BGCOLOR=f7bc2950
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 4 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=读论文的三个习惯
+LINK=https://www.zhihu.com/question/200021/answer/900039
+CREATED=2025-08-04 07:31:37
+YEAR=2025
+MONTH=08
+DAY=04
+HOUR=07
+MINUTE=31
+SECOND=37
+COLOR=5fce92
+BGCOLOR=5fce9270
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 4 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=读论文的三个习惯
+LINK=https://www.zhihu.com/question/200021/answer/900039
+CREATED=2024-09-05 08:32:44
+YEAR=2024
+MONTH=09
+DAY=05
+HOUR=08
+MINUTE=32
+SECOND=44
+COLOR=6caafa
+BGCOLOR=6caafa10
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 4 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+这是第 3 条笔记
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=读论文的三个习惯
+LINK=https://www.zhihu.com/question/200021/answer/900039
+CREATED=2025-10-06 09:33:51
+YEAR=2025
+MONTH=10
+DAY=06
+HOUR=09
+MINUTE=33
+SECOND=51
+COLOR=fc8897
+BGCOLOR=fc889730
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 4 篇文章里的第 4 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=如何做技术分享
+LINK=https://www.example.com/notes/4
+CREATED=2024-11-07 10:34:58
+YEAR=2024
+MONTH=11
+DAY=07
+HOUR=10
+MINUTE=34
+SECOND=58
+COLOR=f7bc29
+BGCOLOR=f7bc2950
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 5 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=如何做技术分享
+LINK=https://www.example.com/notes/4
+CREATED=2025-12-08 11:35:05
+YEAR=2025
+MONTH=12
+DAY=08
+HOUR=11
+MINUTE=35
+SECOND=05
+COLOR=5fce92
+BGCOLOR=5fce9270
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 5 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+这是第 2 条笔记
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=如何做技术分享
+LINK=https://www.example.com/notes/4
+CREATED=2024-01-09 12:36:12
+YEAR=2024
+MONTH=01
+DAY=09
+HOUR=12
+MINUTE=36
+SECOND=12
+COLOR=6caafa
+BGCOLOR=6caafa10
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 5 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=如何做技术分享
+LINK=https://www.example.com/notes/4
+CREATED=2025-02-10 13:37:19
+YEAR=2025
+MONTH=02
+DAY=10
+HOUR=13
+MINUTE=37
+SECOND=19
+COLOR=fc8897
+BGCOLOR=fc889730
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 5 篇文章里的第 4 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=关于睡眠的十个误解
+LINK=https://www.zhihu.com/question/200035/answer/900065
+CREATED=2024-03-11 14:38:26
+YEAR=2024
+MONTH=03
+DAY=11
+HOUR=14
+MINUTE=38
+SECOND=26
+COLOR=f7bc29
+BGCOLOR=f7bc2950
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 6 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+这是第 1 条笔记
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=关于睡眠的十个误解
+LINK=https://www.zhihu.com/question/200035/answer/900065
+CREATED=2025-04-12 15:39:33
+YEAR=2025
+MONTH=04
+DAY=12
+HOUR=15
+MINUTE=39
+SECOND=33
+COLOR=5fce92
+BGCOLOR=5fce9270
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 6 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=关于睡眠的十个误解
+LINK=https://www.zhihu.com/question/200035/answer/900065
+CREATED=2024-05-13 16:40:40
+YEAR=2024
+MONTH=05
+DAY=13
+HOUR=16
+MINUTE=40
+SECOND=40
+COLOR=6caafa
+BGCOLOR=6caafa10
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 6 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=关于睡眠的十个误解
+LINK=https://www.zhihu.com/question/200035/answer/900065
+CREATED=2025-06-14 17:41:47
+YEAR=2025
+MONTH=06
+DAY=14
+HOUR=17
+MINUTE=41
+SECOND=47
+COLOR=fc8897
+BGCOLOR=fc889730
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 6 篇文章里的第 4 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=从零理解傅里叶变换
+LINK=https://www.zhihu.com/question/200042/answer/900078
+CREATED=2024-07-15 18:42:54
+YEAR=2024
+MONTH=07
+DAY=15
+HOUR=18
+MINUTE=42
+SECOND=54
+COLOR=f7bc29
+BGCOLOR=f7bc2950
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 7 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=从零理解傅里叶变换
+LINK=https://www.zhihu.com/question/200042/answer/900078
+CREATED=2025-08-16 19:43:01
+YEAR=2025
+MONTH=08
+DAY=16
+HOUR=19
+MINUTE=43
+SECOND=01
+COLOR=5fce92
+BGCOLOR=5fce9270
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 7 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=从零理解傅里叶变换
+LINK=https://www.zhihu.com/question/200042/answer/900078
+CREATED=2024-09-17 20:44:08
+YEAR=2024
+MONTH=09
+DAY=17
+HOUR=20
+MINUTE=44
+SECOND=08
+COLOR=6caafa
+BGCOLOR=6caafa10
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 7 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=从零理解傅里叶变换
+LINK=https://www.zhihu.com/question/200042/answer/900078
+CREATED=2025-10-18 21:45:15
+YEAR=2025
+MONTH=10
+DAY=18
+HOUR=21
+MINUTE=45
+SECOND=15
+COLOR=fc8897
+BGCOLOR=fc889730
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 7 篇文章里的第 4 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=一次失败的求职复盘
+LINK=https://www.zhihu.com/question/200049/answer/900091
+CREATED=2024-11-19 22:46:22
+YEAR=2024
+MONTH=11
+DAY=19
+HOUR=22
+MINUTE=46
+SECOND=22
+COLOR=f7bc29
+BGCOLOR=f7bc2950
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 8 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=一次失败的求职复盘
+LINK=https://www.zhihu.com/question/200049/answer/900091
+CREATED=2025-12-20 23:47:29
+YEAR=2025
+MONTH=12
+DAY=20
+HOUR=23
+MINUTE=47
+SECOND=29
+COLOR=5fce92
+BGCOLOR=5fce9270
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 8 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=一次失败的求职复盘
+LINK=https://www.zhihu.com/question/200049/answer/900091
+CREATED=2024-01-21 00:48:36
+YEAR=2024
+MONTH=01
+DAY=21
+HOUR=00
+MINUTE=48
+SECOND=36
+COLOR=6caafa
+BGCOLOR=6caafa10
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 8 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=一次失败的求职复盘
+LINK=https://www.zhihu.com/question/200049/answer/900091
+CREATED=2025-02-22 01:49:43
+YEAR=2025
+MONTH=02
+DAY=22
+HOUR=01
+MINUTE=49
+SECOND=43
+COLOR=fc8897
+BGCOLOR=fc889730
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 8 篇文章里的第 4 条摘录，正文还没有保存。
+[[NOTE]]
+这是第 4 条笔记
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=城市漫步路线推荐
+LINK=https://www.example.com/notes/8
+CREATED=2024-03-23 02:50:50
+YEAR=2024
+MONTH=03
+DAY=23
+HOUR=02
+MINUTE=50
+SECOND=50
+COLOR=f7bc29
+BGCOLOR=f7bc2950
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 9 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=城市漫步路线推荐
+LINK=https://www.example.com/notes/8
+CREATED=2025-04-24 03:51:57
+YEAR=2025
+MONTH=04
+DAY=24
+HOUR=03
+MINUTE=51
+SECOND=57
+COLOR=5fce92
+BGCOLOR=5fce9270
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 9 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=城市漫步路线推荐
+LINK=https://www.example.com/notes/8
+CREATED=2024-05-25 04:52:04
+YEAR=2024
+MONTH=05
+DAY=25
+HOUR=04
+MINUTE=52
+SECOND=04
+COLOR=6caafa
+BGCOLOR=6caafa10
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 9 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+这是第 3 条笔记
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=城市漫步路线推荐
+LINK=https://www.example.com/notes/8
+CREATED=2025-06-26 05:53:11
+YEAR=2025
+MONTH=06
+DAY=26
+HOUR=05
+MINUTE=53
+SECOND=11
+COLOR=fc8897
+BGCOLOR=fc889730
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 9 篇文章里的第 4 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=咖啡萃取的变量
+LINK=https://www.zhihu.com/question/200063/answer/900117
+CREATED=2024-07-27 06:54:18
+YEAR=2024
+MONTH=07
+DAY=27
+HOUR=06
+MINUTE=54
+SECOND=18
+COLOR=f7bc29
+BGCOLOR=f7bc2950
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 10 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=咖啡萃取的变量
+LINK=https://www.zhihu.com/question/200063/answer/900117
+CREATED=2025-08-28 07:55:25
+YEAR=2025
+MONTH=08
+DAY=28
+HOUR=07
+MINUTE=55
+SECOND=25
+COLOR=5fce92
+BGCOLOR=5fce9270
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 10 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+这是第 2 条笔记
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=咖啡萃取的变量
+LINK=https://www.zhihu.com/question/200063/answer/900117
+CREATED=2024-09-01 08:56:32
+YEAR=2024
+MONTH=09
+DAY=01
+HOUR=08
+MINUTE=56
+SECOND=32
+COLOR=6caafa
+BGCOLOR=6caafa10
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 10 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=咖啡萃取的变量
+LINK=https://www.zhihu.com/question/200063/answer/900117
+CREATED=2025-10-02 09:57:39
+YEAR=2025
+MONTH=10
+DAY=02
+HOUR=09
+MINUTE=57
+SECOND=39
+COLOR=fc8897
+BGCOLOR=fc889730
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 10 篇文章里的第 4 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=分布式系统中的时钟
+LINK=https://www.zhihu.com/question/200070/answer/900130
+CREATED=2024-11-03 10:58:46
+YEAR=2024
+MONTH=11
+DAY=03
+HOUR=10
+MINUTE=58
+SECOND=46
+COLOR=f7bc29
+BGCOLOR=f7bc2950
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 11 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+这是第 1 条笔记
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=分布式系统中的时钟
+LINK=https://www.zhihu.com/question/200070/answer/900130
+CREATED=2025-12-04 11:59:53
+YEAR=2025
+MONTH=12
+DAY=04
+HOUR=11
+MINUTE=59
+SECOND=53
+COLOR=5fce92
+BGCOLOR=5fce9270
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 11 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=分布式系统中的时钟
+LINK=https://www.zhihu.com/question/200070/answer/900130
+CREATED=2024-01-05 12:00:00
+YEAR=2024
+MONTH=01
+DAY=05
+HOUR=12
+MINUTE=00
+SECOND=00
+COLOR=6caafa
+BGCOLOR=6caafa10
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 11 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=分布式系统中的时钟
+LINK=https://www.zhihu.com/question/200070/answer/900130
+CREATED=2025-02-06 13:01:07
+YEAR=2025
+MONTH=02
+DAY=06
+HOUR=13
+MINUTE=01
+SECOND=07
+COLOR=fc8897
+BGCOLOR=fc889730
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 11 篇文章里的第 4 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=英语精读的方法
+LINK=https://www.zhihu.com/question/200077/answer/900143
+CREATED=2024-03-07 14:02:14
+YEAR=2024
+MONTH=03
+DAY=07
+HOUR=14
+MINUTE=02
+SECOND=14
+COLOR=f7bc29
+BGCOLOR=f7bc2950
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 12 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=英语精读的方法
+LINK=https://www.zhihu.com/question/200077/answer/900143
+CREATED=2025-04-08 15:03:21
+YEAR=2025
+MONTH=04
+DAY=08
+HOUR=15
+MINUTE=03
+SECOND=21
+COLOR=5fce92
+BGCOLOR=5fce9270
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 12 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=英语精读的方法
+LINK=https://www.zhihu.com/question/200077/answer/900143
+CREATED=2024-05-09 16:04:28
+YEAR=2024
+MONTH=05
+DAY=09
+HOUR=16
+MINUTE=04
+SECOND=28
+COLOR=6caafa
+BGCOLOR=6caafa10
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 12 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=英语精读的方法
+LINK=https://www.zhihu.com/question/200077/answer/900143
+CREATED=2025-06-10 17:05:35
+YEAR=2025
+MONTH=06
+DAY=10
+HOUR=17
+MINUTE=05
+SECOND=35
+COLOR=fc8897
+BGCOLOR=fc889730
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 12 篇文章里的第 4 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=独立开发者的一年
+LINK=https://www.example.com/notes/12
+CREATED=2024-07-11 18:06:42
+YEAR=2024
+MONTH=07
+DAY=11
+HOUR=18
+MINUTE=06
+SECOND=42
+COLOR=f7bc29
+BGCOLOR=f7bc2950
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 13 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=独立开发者的一年
+LINK=https://www.example.com/notes/12
+CREATED=2025-08-12 19:07:49
+YEAR=2025
+MONTH=08
+DAY=12
+HOUR=19
+MINUTE=07
+SECOND=49
+COLOR=5fce92
+BGCOLOR=5fce9270
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 13 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=独立开发者的一年
+LINK=https://www.example.com/notes/12
+CREATED=2024-09-13 20:08:56
+YEAR=2024
+MONTH=09
+DAY=13
+HOUR=20
+MINUTE=08
+SECOND=56
+COLOR=6caafa
+BGCOLOR=6caafa10
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 13 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=独立开发者的一年
+LINK=https://www.example.com/notes/12
+CREATED=2025-10-14 21:09:03
+YEAR=2025
+MONTH=10
+DAY=14
+HOUR=21
+MINUTE=09
+SECOND=03
+COLOR=fc8897
+BGCOLOR=fc889730
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 13 篇文章里的第 4 条摘录，正文还没有保存。
+[[NOTE]]
+这是第 4 条笔记
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=机器学习的数学基础
+LINK=https://www.zhihu.com/question/200091/answer/900169
+CREATED=2024-11-15 22:10:10
+YEAR=2024
+MONTH=11
+DAY=15
+HOUR=22
+MINUTE=10
+SECOND=10
+COLOR=f7bc29
+BGCOLOR=f7bc2950
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 14 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=机器学习的数学基础
+LINK=https://www.zhihu.com/question/200091/answer/900169
+CREATED=2025-12-16 23:11:17
+YEAR=2025
+MONTH=12
+DAY=16
+HOUR=23
+MINUTE=11
+SECOND=17
+COLOR=5fce92
+BGCOLOR=5fce9270
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 14 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=机器学习的数学基础
+LINK=https://www.zhihu.com/question/200091/answer/900169
+CREATED=2024-01-17 00:12:24
+YEAR=2024
+MONTH=01
+DAY=17
+HOUR=00
+MINUTE=12
+SECOND=24
+COLOR=6caafa
+BGCOLOR=6caafa10
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 14 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+这是第 3 条笔记
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=机器学习的数学基础
+LINK=https://www.zhihu.com/question/200091/answer/900169
+CREATED=2025-02-18 01:13:31
+YEAR=2025
+MONTH=02
+DAY=18
+HOUR=01
+MINUTE=13
+SECOND=31
+COLOR=fc8897
+BGCOLOR=fc889730
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 14 篇文章里的第 4 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=怎样写好 commit message
+LINK=https://www.zhihu.com/question/200098/answer/900182
+CREATED=2024-03-19 02:14:38
+YEAR=2024
+MONTH=03
+DAY=19
+HOUR=02
+MINUTE=14
+SECOND=38
+COLOR=f7bc29
+BGCOLOR=f7bc2950
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 15 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=怎样写好 commit message
+LINK=https://www.zhihu.com/question/200098/answer/900182
+CREATED=2025-04-20 03:15:45
+YEAR=2025
+MONTH=04
+DAY=20
+HOUR=03
+MINUTE=15
+SECOND=45
+COLOR=5fce92
+BGCOLOR=5fce9270
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 15 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+这是第 2 条笔记
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=怎样写好 commit message
+LINK=https://www.zhihu.com/question/200098/answer/900182
+CREATED=2024-05-21 04:16:52
+YEAR=2024
+MONTH=05
+DAY=21
+HOUR=04
+MINUTE=16
+SECOND=52
+COLOR=6caafa
+BGCOLOR=6caafa10
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 15 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=跑步伤膝盖吗
+LINK=https://www.zhihu.com/question/200105/answer/900195
+CREATED=2025-06-22 05:17:59
+YEAR=2025
+MONTH=06
+DAY=22
+HOUR=05
+MINUTE=17
+SECOND=59
+COLOR=f7bc29
+BGCOLOR=f7bc2930
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 16 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+这是第 1 条笔记
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=跑步伤膝盖吗
+LINK=https://www.zhihu.com/question/200105/answer/900195
+CREATED=2024-07-23 06:18:06
+YEAR=2024
+MONTH=07
+DAY=23
+HOUR=06
+MINUTE=18
+SECOND=06
+COLOR=5fce92
+BGCOLOR=5fce9250
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 16 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=跑步伤膝盖吗
+LINK=https://www.zhihu.com/question/200105/answer/900195
+CREATED=2025-08-24 07:19:13
+YEAR=2025
+MONTH=08
+DAY=24
+HOUR=07
+MINUTE=19
+SECOND=13
+COLOR=6caafa
+BGCOLOR=6caafa70
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 16 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=知识管理的工具与实践
+LINK=https://www.example.com/notes/16
+CREATED=2024-09-25 08:20:20
+YEAR=2024
+MONTH=09
+DAY=25
+HOUR=08
+MINUTE=20
+SECOND=20
+COLOR=f7bc29
+BGCOLOR=f7bc2910
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 17 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=知识管理的工具与实践
+LINK=https://www.example.com/notes/16
+CREATED=2025-10-26 09:21:27
+YEAR=2025
+MONTH=10
+DAY=26
+HOUR=09
+MINUTE=21
+SECOND=27
+COLOR=5fce92
+BGCOLOR=5fce9230
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 17 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=知识管理的工具与实践
+LINK=https://www.example.com/notes/16
+CREATED=2024-11-27 10:22:34
+YEAR=2024
+MONTH=11
+DAY=27
+HOUR=10
+MINUTE=22
+SECOND=34
+COLOR=6caafa
+BGCOLOR=6caafa50
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 17 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=芯片制造有多难
+LINK=https://www.zhihu.com/question/200119/answer/900221
+CREATED=2025-12-28 11:23:41
+YEAR=2025
+MONTH=12
+DAY=28
+HOUR=11
+MINUTE=23
+SECOND=41
+COLOR=f7bc29
+BGCOLOR=f7bc2970
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 18 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=芯片制造有多难
+LINK=https://www.zhihu.com/question/200119/answer/900221
+CREATED=2024-01-01 12:24:48
+YEAR=2024
+MONTH=01
+DAY=01
+HOUR=12
+MINUTE=24
+SECOND=48
+COLOR=5fce92
+BGCOLOR=5fce9210
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 18 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=芯片制造有多难
+LINK=https://www.zhihu.com/question/200119/answer/900221
+CREATED=2025-02-02 13:25:55
+YEAR=2025
+MONTH=02
+DAY=02
+HOUR=13
+MINUTE=25
+SECOND=55
+COLOR=6caafa
+BGCOLOR=6caafa30
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 18 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=读《置身事内》笔记
+LINK=https://www.zhihu.com/question/200126/answer/900234
+CREATED=2024-03-03 14:26:02
+YEAR=2024
+MONTH=03
+DAY=03
+HOUR=14
+MINUTE=26
+SECOND=02
+COLOR=f7bc29
+BGCOLOR=f7bc2950
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 19 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=读《置身事内》笔记
+LINK=https://www.zhihu.com/question/200126/answer/900234
+CREATED=2025-04-04 15:27:09
+YEAR=2025
+MONTH=04
+DAY=04
+HOUR=15
+MINUTE=27
+SECOND=09
+COLOR=5fce92
+BGCOLOR=5fce9270
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 19 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=读《置身事内》笔记
+LINK=https://www.zhihu.com/question/200126/answer/900234
+CREATED=2024-05-05 16:28:16
+YEAR=2024
+MONTH=05
+DAY=05
+HOUR=16
+MINUTE=28
+SECOND=16
+COLOR=6caafa
+BGCOLOR=6caafa10
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 19 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+这是第 3 条笔记
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=前端状态管理对比
+LINK=https://www.zhihu.com/question/200133/answer/900247
+CREATED=2025-06-06 17:29:23
+YEAR=2025
+MONTH=06
+DAY=06
+HOUR=17
+MINUTE=29
+SECOND=23
+COLOR=f7bc29
+BGCOLOR=f7bc2930
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 20 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=前端状态管理对比
+LINK=https://www.zhihu.com/question/200133/answer/900247
+CREATED=2024-07-07 18:30:30
+YEAR=2024
+MONTH=07
+DAY=07
+HOUR=18
+MINUTE=30
+SECOND=30
+COLOR=5fce92
+BGCOLOR=5fce9250
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 20 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+这是第 2 条笔记
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=前端状态管理对比
+LINK=https://www.zhihu.com/question/200133/answer/900247
+CREATED=2025-08-08 19:31:37
+YEAR=2025
+MONTH=08
+DAY=08
+HOUR=19
+MINUTE=31
+SECOND=37
+COLOR=6caafa
+BGCOLOR=6caafa70
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 20 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=怎样挑选显示器
+LINK=https://www.example.com/notes/20
+CREATED=2024-09-09 20:32:44
+YEAR=2024
+MONTH=09
+DAY=09
+HOUR=20
+MINUTE=32
+SECOND=44
+COLOR=f7bc29
+BGCOLOR=f7bc2910
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 21 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+这是第 1 条笔记
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=怎样挑选显示器
+LINK=https://www.example.com/notes/20
+CREATED=2025-10-10 21:33:51
+YEAR=2025
+MONTH=10
+DAY=10
+HOUR=21
+MINUTE=33
+SECOND=51
+COLOR=5fce92
+BGCOLOR=5fce9230
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 21 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=怎样挑选显示器
+LINK=https://www.example.com/notes/20
+CREATED=2024-11-11 22:34:58
+YEAR=2024
+MONTH=11
+DAY=11
+HOUR=22
+MINUTE=34
+SECOND=58
+COLOR=6caafa
+BGCOLOR=6caafa50
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 21 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=深海生物的生存策略
+LINK=https://www.zhihu.com/question/200147/answer/900273
+CREATED=2025-12-12 23:35:05
+YEAR=2025
+MONTH=12
+DAY=12
+HOUR=23
+MINUTE=35
+SECOND=05
+COLOR=f7bc29
+BGCOLOR=f7bc2970
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 22 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=深海生物的生存策略
+LINK=https://www.zhihu.com/question/200147/answer/900273
+CREATED=2024-01-13 00:36:12
+YEAR=2024
+MONTH=01
+DAY=13
+HOUR=00
+MINUTE=36
+SECOND=12
+COLOR=5fce92
+BGCOLOR=5fce9210
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 22 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=深海生物的生存策略
+LINK=https://www.zhihu.com/question/200147/answer/900273
+CREATED=2025-02-14 01:37:19
+YEAR=2025
+MONTH=02
+DAY=14
+HOUR=01
+MINUTE=37
+SECOND=19
+COLOR=6caafa
+BGCOLOR=6caafa30
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 22 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=代码评审的礼仪
+LINK=https://www.zhihu.com/question/200154/answer/900286
+CREATED=2024-03-15 02:38:26
+YEAR=2024
+MONTH=03
+DAY=15
+HOUR=02
+MINUTE=38
+SECOND=26
+COLOR=f7bc29
+BGCOLOR=f7bc2950
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 23 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=代码评审的礼仪
+LINK=https://www.zhihu.com/question/200154/answer/900286
+CREATED=2025-04-16 03:39:33
+YEAR=2025
+MONTH=04
+DAY=16
+HOUR=03
+MINUTE=39
+SECOND=33
+COLOR=5fce92
+BGCOLOR=5fce9270
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 23 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=代码评审的礼仪
+LINK=https://www.zhihu.com/question/200154/answer/900286
+CREATED=2024-05-17 04:40:40
+YEAR=2024
+MONTH=05
+DAY=17
+HOUR=04
+MINUTE=40
+SECOND=40
+COLOR=6caafa
+BGCOLOR=6caafa10
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 23 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=远程工作的边界感
+LINK=https://www.zhihu.com/question/200161/answer/900299
+CREATED=2025-06-18 05:41:47
+YEAR=2025
+MONTH=06
+DAY=18
+HOUR=05
+MINUTE=41
+SECOND=47
+COLOR=f7bc29
+BGCOLOR=f7bc2930
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 24 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=远程工作的边界感
+LINK=https://www.zhihu.com/question/200161/answer/900299
+CREATED=2024-07-19 06:42:54
+YEAR=2024
+MONTH=07
+DAY=19
+HOUR=06
+MINUTE=42
+SECOND=54
+COLOR=5fce92
+BGCOLOR=5fce9250
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 24 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=远程工作的边界感
+LINK=https://www.zhihu.com/question/200161/answer/900299
+CREATED=2025-08-20 07:43:01
+YEAR=2025
+MONTH=08
+DAY=20
+HOUR=07
+MINUTE=43
+SECOND=01
+COLOR=6caafa
+BGCOLOR=6caafa70
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 24 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+这是第 3 条笔记
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=古典音乐入门曲目
+LINK=https://www.example.com/notes/24
+CREATED=2024-09-21 08:44:08
+YEAR=2024
+MONTH=09
+DAY=21
+HOUR=08
+MINUTE=44
+SECOND=08
+COLOR=f7bc29
+BGCOLOR=f7bc2910
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 25 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=古典音乐入门曲目
+LINK=https://www.example.com/notes/24
+CREATED=2025-10-22 09:45:15
+YEAR=2025
+MONTH=10
+DAY=22
+HOUR=09
+MINUTE=45
+SECOND=15
+COLOR=5fce92
+BGCOLOR=5fce9230
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 25 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+这是第 2 条笔记
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=古典音乐入门曲目
+LINK=https://www.example.com/notes/24
+CREATED=2024-11-23 10:46:22
+YEAR=2024
+MONTH=11
+DAY=23
+HOUR=10
+MINUTE=46
+SECOND=22
+COLOR=6caafa
+BGCOLOR=6caafa50
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 25 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=从绘画看宋朝
+LINK=https://www.zhihu.com/question/200175/answer/900325
+CREATED=2025-12-24 11:47:29
+YEAR=2025
+MONTH=12
+DAY=24
+HOUR=11
+MINUTE=47
+SECOND=29
+COLOR=f7bc29
+BGCOLOR=f7bc2970
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 26 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+这是第 1 条笔记
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=从绘画看宋朝
+LINK=https://www.zhihu.com/question/200175/answer/900325
+CREATED=2024-01-25 12:48:36
+YEAR=2024
+MONTH=01
+DAY=25
+HOUR=12
+MINUTE=48
+SECOND=36
+COLOR=5fce92
+BGCOLOR=5fce9210
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 26 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=从绘画看宋朝
+LINK=https://www.zhihu.com/question/200175/answer/900325
+CREATED=2025-02-26 13:49:43
+YEAR=2025
+MONTH=02
+DAY=26
+HOUR=13
+MINUTE=49
+SECOND=43
+COLOR=6caafa
+BGCOLOR=6caafa30
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 26 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=内存泄漏排查记
+LINK=https://www.zhihu.com/question/200182/answer/900338
+CREATED=2024-03-27 14:50:50
+YEAR=2024
+MONTH=03
+DAY=27
+HOUR=14
+MINUTE=50
+SECOND=50
+COLOR=f7bc29
+BGCOLOR=f7bc2950
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 27 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=内存泄漏排查记
+LINK=https://www.zhihu.com/question/200182/answer/900338
+CREATED=2025-04-28 15:51:57
+YEAR=2025
+MONTH=04
+DAY=28
+HOUR=15
+MINUTE=51
+SECOND=57
+COLOR=5fce92
+BGCOLOR=5fce9270
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 27 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=内存泄漏排查记
+LINK=https://www.zhihu.com/question/200182/answer/900338
+CREATED=2024-05-01 16:52:04
+YEAR=2024
+MONTH=05
+DAY=01
+HOUR=16
+MINUTE=52
+SECOND=04
+COLOR=6caafa
+BGCOLOR=6caafa10
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 27 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=习惯形成的科学
+LINK=https://www.zhihu.com/question/200189/answer/900351
+CREATED=2025-06-02 17:53:11
+YEAR=2025
+MONTH=06
+DAY=02
+HOUR=17
+MINUTE=53
+SECOND=11
+COLOR=f7bc29
+BGCOLOR=f7bc2930
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 28 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=习惯形成的科学
+LINK=https://www.zhihu.com/question/200189/answer/900351
+CREATED=2024-07-03 18:54:18
+YEAR=2024
+MONTH=07
+DAY=03
+HOUR=18
+MINUTE=54
+SECOND=18
+COLOR=5fce92
+BGCOLOR=5fce9250
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 28 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=习惯形成的科学
+LINK=https://www.zhihu.com/question/200189/answer/900351
+CREATED=2025-08-04 19:55:25
+YEAR=2025
+MONTH=08
+DAY=04
+HOUR=19
+MINUTE=55
+SECOND=25
+COLOR=6caafa
+BGCOLOR=6caafa70
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 28 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=一个人旅行的安全须知
+LINK=https://www.example.com/notes/28
+CREATED=2024-09-05 20:56:32
+YEAR=2024
+MONTH=09
+DAY=05
+HOUR=20
+MINUTE=56
+SECOND=32
+COLOR=f7bc29
+BGCOLOR=f7bc2910
+TEXTCOLOR=
+UNDERLINE=solid
+[[TEXT]]
+这是第 29 篇文章里的第 1 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=一个人旅行的安全须知
+LINK=https://www.example.com/notes/28
+CREATED=2025-10-06 21:57:39
+YEAR=2025
+MONTH=10
+DAY=06
+HOUR=21
+MINUTE=57
+SECOND=39
+COLOR=5fce92
+BGCOLOR=5fce9230
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 29 篇文章里的第 2 条摘录，正文还没有保存。
+[[NOTE]]
+
+[[END-LEAF-MARK]]
+---LEAF-MARK---
+[[LEAF-MARK-V1]]
+TITLE=一个人旅行的安全须知
+LINK=https://www.example.com/notes/28
+CREATED=2024-11-07 22:58:46
+YEAR=2024
+MONTH=11
+DAY=07
+HOUR=22
+MINUTE=58
+SECOND=46
+COLOR=6caafa
+BGCOLOR=6caafa50
+TEXTCOLOR=
+UNDERLINE=
+[[TEXT]]
+这是第 29 篇文章里的第 3 条摘录，正文还没有保存。
+[[NOTE]]
+这是第 3 条笔记
+[[END-LEAF-MARK]]

@@ -1,0 +1,94 @@
+{
+ "total": 118,
+ "articles": 34,
+ "withNote": 28,
+ "existing": [
+  {
+   "url": "https://www.zhihu.com/question/290194582/answer/489271677",
+   "marks": 8,
+   "located": 7
+  },
+  {
+   "url": "https://zhuanlan.zhihu.com/p/26377629",
+   "marks": 3,
+   "located": 3
+  },
+  {
+   "url": "https://www.zhihu.com/question/1/answer/3",
+   "marks": 2,
+   "located": 1
+  },
+  {
+   "url": "https://www.zhihu.com/question/10/answer/20",
+   "marks": 2,
+   "located": 2
+  },
+  {
+   "url": "https://www.example.com/a/1",
+   "marks": 2,
+   "located": 2
+  }
+ ],
+ "pending": [
+  "https://www.example.com/notes/0",
+  "https://www.zhihu.com/question/200007/answer/900013",
+  "https://www.zhihu.com/question/200014/answer/900026",
+  "https://www.zhihu.com/question/200021/answer/900039",
+  "https://www.example.com/notes/4",
+  "https://www.zhihu.com/question/200035/answer/900065",
+  "https://www.zhihu.com/question/200042/answer/900078",
+  "https://www.zhihu.com/question/200049/answer/900091",
+  "https://www.example.com/notes/8",
+  "https://www.zhihu.com/question/200063/answer/900117",
+  "https://www.zhihu.com/question/200070/answer/900130",
+  "https://www.zhihu.com/question/200077/answer/900143",
+  "https://www.example.com/notes/12",
+  "https://www.zhihu.com/question/200091/answer/900169",
+  "https://www.zhihu.com/question/200098/answer/900182",
+  "https://www.zhihu.com/question/200105/answer/900195",
+  "https://www.example.com/notes/16",
+  "https://www.zhihu.com/question/200119/answer/900221",
+  "https://www.zhihu.com/question/200126/answer/900234",
+  "https://www.zhihu.com/question/200133/answer/900247",
+  "https://www.example.com/notes/20",
+  "https://www.zhihu.com/question/200147/answer/900273",
+  "https://www.zhihu.com/question/200154/answer/900286",
+  "https://www.zhihu.com/question/200161/answer/900299",
+  "https://www.example.com/notes/24",
+  "https://www.zhihu.com/question/200175/answer/900325",
+  "https://www.zhihu.com/question/200182/answer/900338",
+  "https://www.zhihu.com/question/200189/answer/900351",
+  "https://www.example.com/notes/28"
+ ],
+ "attach": {
+  "url": "https://www.example.com/notes/0",
+  "marks": 4
+ },
+ "bodies": [
+  {
+   "url": "https://www.zhihu.com/question/290194582/answer/489271677",
+   "title": "大模型训练中数据为什么比算力重要",
+   "html": "<p>先说结论：模型的效果主要取决于数据质量，而不是模型规模。</p><p>很多团队一上来就追求更大的模型，却忽略了<strong>训练数据的清洗与去重</strong>，结果再多的算力也换不来提升。</p><p>一个常见的误区是把爬取到的网页直接入库。这些网页里充满导航栏、广告和重复段落。</p><p>正确的做法是先做语言识别，再按质量打分，最后才进入训练集。</p><p>根据能量守恒，<span>\\(E=mc^2\\)</span>这一关系说明了质量和能量的等价性。</p><p>先说结论：模型的效果主要取决于数据质量，而不是模型规模。这句话值得反复强调。</p><p>数据配比同样重要<sup data-note=\"参考：Chinchilla 论文\">1</sup>，某一类数据过多会让模型产生偏科。</p><p>在实际项目中，清洗环节往往消耗了 80％以上的时间，却最容易被低估。</p>"
+  },
+  {
+   "url": "https://zhuanlan.zhihu.com/p/26377629",
+   "title": "专栏：读书方法",
+   "html": "<p>读书不是为了记住每一句话，而是为了在需要的时候知道去哪里找。</p><p>做笔记的价值在于用自己的话重写一遍。</p><p>重读比新读更重要。</p>"
+  },
+  {
+   "url": "https://www.zhihu.com/question/1/answer/3",
+   "title": "只有一条摘录的回答",
+   "html": "<p>短回答的正文。</p><p>第二段。</p>"
+  },
+  {
+   "url": "https://www.zhihu.com/question/10/answer/20",
+   "title": "带追踪参数的链接",
+   "html": "<p>参数不同，文章相同。</p><p>第二段文字。</p>"
+  },
+  {
+   "url": "https://www.example.com/a/1",
+   "title": "http、www 和井号都不影响配对",
+   "html": "<p>通用网站的文章。</p><p>第二段文字。</p>"
+  }
+ ]
+}

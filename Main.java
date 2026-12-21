@@ -876,7 +876,7 @@ public class Main extends Activity {
                 cookies.removeAllCookies(ok->{cookies.flush();note("已清除网站数据");});
             }).setNegativeButton("取消",null).show();
             if(w==5)siteMenu();
-            if(w==4)dialogBuilder().setTitle("拾页  0.7.5").setMessage("网页通过系统 WebView 打开。请核对域名后再登录。网站决定登录有效期，登录信息不会从其他应用同步。\n\n文章和图片只保存在本机，卸载会清除。长按文章管理收藏或删除。").setPositiveButton("知道了",null).show();
+            if(w==4)dialogBuilder().setTitle("拾页  0.7.6").setMessage("网页通过系统 WebView 打开。请核对域名后再登录。网站决定登录有效期，登录信息不会从其他应用同步。\n\n文章和图片只保存在本机，卸载会清除。长按文章管理收藏或删除。").setPositiveButton("知道了",null).show();
         }).show();
     }
     void siteMenu(){
@@ -1403,6 +1403,7 @@ public class Main extends Activity {
             if(m.optInt("missing")>0)info+="  ·  "+m.optInt("missing")+" 张图未保存";
             String html=asset("read.html").replace("{{KEY}}",UUID.randomUUID().toString())
                 .replace("{{JS}}",asset("outline.js")+"\n"+asset("notes.js")).replace("{{INFO}}",escape(info).replace("{","&#123;"))
+                .replace("<article id=\"article\">",m.optBoolean(ManduMarks.EXCERPTS)?"<article id=\"article\" data-excerpt>":"<article id=\"article\">")
                 .replace("{{TITLE}}",escape(title(m,d.getName())).replace("{","&#123;"))
                 .replace("{{HTML}}",read(new File(d,"body")));
             byte[] page=html.getBytes(StandardCharsets.UTF_8);
@@ -1509,11 +1510,13 @@ public class Main extends Activity {
         int color=colors[Math.max(0,Math.min(5,n.optInt("color")))];
         TextView quote=label(n.optString("text"),15,INK,false);quote.setLineSpacing(0,1.25f);pad(quote,8,8);
         String background=n.optString("bgColor"),foreground=n.optString("textColor");
-        if(n.has("manduId")){
+        boolean bare=n.has("manduId")&&background.isEmpty()&&foreground.isEmpty()&&n.optString("sourceColor").isEmpty()&&!n.optBoolean("under");
+        // 慢读 colours are chosen for white paper. At night the swatches of the theme stay readable.
+        if(n.has("manduId")&&!dark){
             color=background.isEmpty()?(n.optString("sourceColor").isEmpty()||n.optBoolean("under")?SURFACE:color):rgba(background,color);
             quote.setTextColor(rgba(foreground,INK));
-        }
-        if(n.optBoolean("under"))quote.setPaintFlags(quote.getPaintFlags()|Paint.UNDERLINE_TEXT_FLAG);
+        }else if(bare)color=SURFACE;
+        if(n.optBoolean("under")||bare)quote.setPaintFlags(quote.getPaintFlags()|Paint.UNDERLINE_TEXT_FLAG);
         quote.setBackground(shape(book?SURFACE:color,3));
         LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(MATCH,WRAP);qp.topMargin=dp(9);row.addView(quote,qp);
         String memo=n.optString("memo").trim();
@@ -2146,11 +2149,22 @@ public class Main extends Activity {
             runOnUiThread(()->{
                 busy=false;
                 if(isDestroyed())return;
-                if(success){mode=0;marked=true;markFilter=0;query=category=tag="";offset=0;home();}
+                if(success){mode=0;marked=true;markFilter=0;query=category=tag="";offset=0;home();fetchBodies(manduImport.missing);}
                 else schedulePending();
                 if(active)dialogBuilder().setTitle(success?"导入完成":"导入失败").setMessage(result).setPositiveButton("完成",null).show();
             });
         });
+    }
+    /** Queues annotated articles that have no body yet. The foreground pending queue then saves them one by one. */
+    void fetchBodies(Collection<String> urls){
+        if(urls.isEmpty())return;
+        LinkedHashMap<String,String> all=new LinkedHashMap<>();
+        for(String s:links())all.put(linkKey(s),s);
+        for(String s:urls)if(valid(s)){
+            all.putIfAbsent(linkKey(s),s);
+            if(Zhihu.canonical(s)!=null)checkQueuedZh=true;
+        }
+        storeLinks(all.values());schedulePending();
     }
     String notesMD(String id)throws Exception{
         StringBuilder b=new StringBuilder();String raw=field("marks",id);

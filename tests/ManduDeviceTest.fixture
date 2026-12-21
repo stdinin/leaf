@@ -3,50 +3,126 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.util.Log;
+import android.webkit.WebView;
 import java.io.*;
 import java.util.*;
+import java.util.concurrent.*;
 import org.json.*;
 
+/** Drives the real import code once tests/ManduDevice.fixture.md and .expected.json are in the app's files folder. QA builds only. */
 final class ManduDeviceTest {
     private static final String TAG="ManduDevice";
     static void run(Main a){
-        File file=new File(a.getFilesDir(),"fixture.md");
-        if(!file.isFile())return;
-        a.screen.postDelayed(()->{
-            Intent fixture=new Intent().setData(Uri.fromFile(file));
-            a.onActivityResult(Main.MANDU_MARKS,Activity.RESULT_OK,fixture);
-            a.worker.execute(()->{
-                try{
-                    List<ManduMarks.Entry> parsed;
-                    try(InputStream in=new FileInputStream(file)){parsed=ManduMarks.read(in);}
-                    require(marks(a)==118,"file picker path did not persist all marks");
-                    String again;
-                    try(InputStream in=new FileInputStream(file)){again=a.manduImport.load(in);}
-                    require(marks(a)==118&&again.contains("跳过重复 118"),"repeat imported duplicates");
-                    ManduMarks.Entry selected=parsed.get(0);
-                    int matches=0;
-                    for(ManduMarks.Entry row:parsed)if(ManduMarks.key(row.url).equals(ManduMarks.key(selected.url)))matches++;
-                    JSONObject derived=new JSONObject().put("title",selected.title).put("url",a.normalize(selected.url))
-                        .put("html","<p>"+Main.escape(selected.note.getString("text"))+"</p>").put("images",new JSONArray());
-                    require(a.autoArchive(null,derived,"",""),"could not save actual body");
-                    JSONArray linked=new JSONArray(a.field("marks",derived.getString("localId")));
-                    require(linked.length()==matches&&marks(a)==118,"attachment changed marks count");
-                    int placeholders=0;
-                    for(File d:a.items())if(new JSONObject(Main.read(new File(d,"meta"))).optBoolean(ManduMarks.EXCERPTS))placeholders++;
-                    require(placeholders==33,"expected body to replace the corresponding placeholder");
-                    ByteArrayOutputStream zip=new ByteArrayOutputStream();
-                    a.backup(zip);
-                    a.restore(new ByteArrayInputStream(zip.toByteArray()));
-                    require(marks(a)==118,"backup restoration duplicated or lost notes");
-                    Log.i(TAG,"PASS picker, 118 marks, repeat, attach "+matches+" notes, backup restore");
-                }catch(Exception|AssertionError e){Log.e(TAG,"FAIL import",e);}
-            });
-        },700);
+        File folder=a.getFilesDir(),file=new File(folder,"fixture.md");
+        if(!file.isFile()||!new File(folder,"expected.json").isFile())return;
+        a.worker.execute(()->{
+            try{exercise(a,file,new JSONObject(Main.read(new File(folder,"expected.json"))));}
+            catch(Throwable e){Log.e(TAG,"FAIL",e);}
+        });
     }
-    static int marks(Main value)throws Exception{
-        int n=0;
-        for(File d:value.items())n+=new JSONArray(value.prefs.getString("marks"+d.getName(),"[]")).length();
-        return n;
+    static void exercise(Main a,File file,JSONObject expected)throws Exception{
+        // Keeps the run offline: Zhihu links wait for a later moment, and the other addresses are not reviewed automatically.
+        a.prefs.edit().putLong("zhRetryAfter",System.currentTimeMillis()+3_600_000L).apply();
+        JSONArray bodies=expected.getJSONArray("bodies");
+        for(int i=0;i<bodies.length();i++){
+            JSONObject body=bodies.getJSONObject(i);
+            JSONObject data=new JSONObject().put("url",body.getString("url")).put("title",body.getString("title")).put("html",body.getString("html"))
+                .put("images",new JSONArray()).put("source","测试").put("length",body.getString("html").length());
+            require(a.autoArchive(null,data,"",""),"could not prepare article "+i);
+            Thread.sleep(12);
+        }
+        int total=expected.getInt("total");
+        require(count(a)==0,"shelf not empty before the import: "+count(a));
+        a.runOnUiThread(()->a.onActivityResult(Main.MANDU_MARKS,Activity.RESULT_OK,new Intent().setData(Uri.fromFile(file))));
+        JSONArray queued=expected.getJSONArray("pending");
+        long limit=System.currentTimeMillis()+30_000;
+        List<String> links=a.links();
+        while(System.currentTimeMillis()<limit&&(a.busy||links.size()<queued.length())){Thread.sleep(100);links=a.links();}
+        require(!a.busy,"the import did not finish");
+        require(count(a)==total,"the import stored "+count(a)+" of "+total);
+        require(links.size()==queued.length(),"queued "+links.size()+" of "+queued.length());
+        for(int i=0;i<queued.length();i++)require(links.contains(a.normalize(queued.getString(i))),"not queued: "+queued.getString(i));
+        JSONArray existing=expected.getJSONArray("existing");
+        for(int i=0;i<existing.length();i++){
+            JSONObject want=existing.getJSONObject(i);
+            File dir=article(a,want.getString("url"));
+            require(dir!=null&&marks(a,dir)==want.getInt("marks"),"article "+i+" holds "+(dir==null?"nothing":marks(a,dir))+" of "+want.getInt("marks"));
+        }
+        require(placeholders(a)==queued.length(),"placeholders: "+placeholders(a));
+        Log.i(TAG,"PASS import through the picker: "+count(a)+" marks on "+existing.length()+" saved articles, "+placeholders(a)+" placeholders, "+links.size()+" bodies queued");
+        Log.i(TAG,"PHASE dialog");
+        // The result dialog is closed from outside, so that the reader can be shown.
+        limit=System.currentTimeMillis()+120_000;
+        while(System.currentTimeMillis()<limit&&focused(a))Thread.sleep(150);
+        while(System.currentTimeMillis()<limit&&!focused(a))Thread.sleep(150);
+        require(focused(a),"the result dialog was not closed");
+        for(int i=0;i<existing.length();i++){
+            JSONObject want=existing.getJSONObject(i);
+            File dir=article(a,want.getString("url"));
+            a.runOnUiThread(()->a.open(dir));
+            long wait=System.currentTimeMillis()+25_000;
+            String seen="";
+            while(System.currentTimeMillis()<wait){
+                Thread.sleep(250);
+                WebView web=a.web;
+                if(web==null)continue;
+                seen=evaluate(a,web,"document.readyState+':'+new Set([...document.querySelectorAll('#article mark[data-leaf]')].flatMap(m=>m.dataset.leaf.split(' '))).size");
+                if(seen.equals("complete:"+want.getInt("located")))break;
+            }
+            require(seen.equals("complete:"+want.getInt("located")),"article "+i+" shows "+seen+" highlights, expected "+want.getInt("located"));
+            Log.i(TAG,"PHASE reader "+i);
+            Thread.sleep(4500);
+            a.runOnUiThread(a::home);
+            Thread.sleep(1500);
+        }
+        Log.i(TAG,"PASS highlights in the reader: "+existing.length()+" saved articles");
+        String again=a.manduImport.load(new FileInputStream(file));
+        require(again.contains("新增 0 条")&&count(a)==total,"a repeated import changed the shelf: "+again);
+        Log.i(TAG,"PASS repeated import: "+again.replace('\n',' '));
+        JSONObject attach=expected.getJSONObject("attach");
+        String url=attach.getString("url");
+        require(placeholder(a,url)!=null,"no placeholder for "+url);
+        JSONObject data=new JSONObject().put("url",url).put("title","补齐的正文").put("html","<p>正文补齐。</p>").put("images",new JSONArray()).put("source","测试");
+        require(a.autoArchive(null,data,"",""),"could not save the body");
+        File saved=article(a,url);
+        require(placeholder(a,url)==null&&saved!=null&&marks(a,saved)==attach.getInt("marks")&&count(a)==total,"saving the body did not move the marks");
+        Log.i(TAG,"PASS saving a body moved "+attach.getInt("marks")+" marks and retired its placeholder");
+        int left=placeholders(a);
+        ByteArrayOutputStream zip=new ByteArrayOutputStream();
+        a.backup(zip);
+        a.restore(new ByteArrayInputStream(zip.toByteArray()));
+        require(count(a)==total&&placeholders(a)==left,"backup and restore changed the shelf: "+count(a)+" marks, "+placeholders(a)+" placeholders");
+        Log.i(TAG,"PASS backup and restore kept "+total+" marks and "+left+" placeholders");
+        a.runOnUiThread(()->{a.mode=0;a.marked=false;a.home();});
+        Thread.sleep(3000);
+        Log.i(TAG,"PHASE shelf");
+        Thread.sleep(4500);
+        a.runOnUiThread(()->{a.marked=true;a.home();});
+        Thread.sleep(3000);
+        Log.i(TAG,"PHASE marks");
+        Thread.sleep(5000);
+        Log.i(TAG,"DONE");
     }
-    static void require(boolean ok,String msg){if(!ok)throw new IllegalStateException(msg);}
+    static boolean focused(Main a)throws Exception{
+        FutureTask<Boolean> task=new FutureTask<>(()->a.hasWindowFocus());
+        a.runOnUiThread(task);
+        return task.get(10,TimeUnit.SECONDS);
+    }
+    static String evaluate(Main a,WebView web,String js)throws Exception{
+        CompletableFuture<String> result=new CompletableFuture<>();
+        a.runOnUiThread(()->{try{web.evaluateJavascript(js,result::complete);}catch(Throwable e){result.completeExceptionally(e);}});
+        return result.get(15,TimeUnit.SECONDS).replace("\"","");
+    }
+    static int count(Main a)throws Exception{int n=0;for(File d:a.items())n+=marks(a,d);return n;}
+    static int marks(Main a,File d)throws JSONException{return new JSONArray(a.prefs.getString("marks"+d.getName(),"[]")).length();}
+    static boolean excerpt(File d)throws Exception{return new JSONObject(Main.read(new File(d,"meta"))).optBoolean(ManduMarks.EXCERPTS);}
+    static int placeholders(Main a)throws Exception{int n=0;for(File d:a.items())if(excerpt(d))n++;return n;}
+    static String address(File d)throws Exception{return new JSONObject(Main.read(new File(d,"meta"))).optString("url");}
+    static File find(Main a,String url,boolean excerptsOnly)throws Exception{
+        for(File d:a.items())if(excerpt(d)==excerptsOnly&&ManduMarks.key(url).equals(ManduMarks.key(address(d))))return d;
+        return null;
+    }
+    static File article(Main a,String url)throws Exception{return find(a,url,false);}
+    static File placeholder(Main a,String url)throws Exception{return find(a,url,true);}
+    static void require(boolean ok,String message){if(!ok)throw new IllegalStateException(message);}
 }
