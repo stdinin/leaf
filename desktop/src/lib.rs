@@ -1,5 +1,9 @@
 pub mod archive;
+pub mod library;
 pub mod mandu;
+pub mod merge;
+pub mod sync;
+pub mod wire;
 
 use anyhow::{ensure, Result};
 use rusqlite::{params, Connection};
@@ -16,7 +20,7 @@ pub fn schema(conn: &Connection) -> Result<()> {
         name TEXT, data BLOB, PRIMARY KEY(article_id,name)
     );",
     )?;
-    Ok(())
+    library::setup(conn)
 }
 
 pub fn new_id(conn: &Connection) -> Result<String> {
@@ -80,10 +84,11 @@ pub fn create(conn: &mut Connection, title: &str, text: &str, markdown: bool) ->
 
 // Return small summaries. Never send the entire offline archive with the list.
 pub fn shelf(conn: &Connection, query: &str) -> Result<Vec<Value>> {
+    library::search(conn, query.trim())?;
     let mut stmt=conn.prepare("SELECT id,meta,prefs FROM articles
-        WHERE ?1='' OR instr(lower(meta), ?1)>0 OR instr(lower(prefs), ?1)>0 OR instr(lower(body), ?1)>0
+        WHERE ?1 OR id IN (SELECT id FROM temp.search_hits)
         ORDER BY coalesce(nullif(json_extract(prefs,'$.collectAt'),0),json_extract(meta,'$.importedAt'),cast(id AS integer)) DESC")?;
-    let mut rows = stmt.query([query.trim().to_lowercase()])?;
+    let mut rows = stmt.query([query.trim().is_empty()])?;
     let mut list = vec![];
     while let Some(row) = rows.next()? {
         let m: Value = serde_json::from_str(&row.get::<_, String>(1)?)?;
@@ -105,7 +110,7 @@ pub fn shelf(conn: &Connection, query: &str) -> Result<Vec<Value>> {
             .or_else(|| m["preview"].as_str())
             .unwrap_or("");
         list.push(json!({"id":row.get::<_,String>(0)?,"title":title,"source":m["source"],"preview":preview.chars().take(100).collect::<String>(),
-          "marks":n,"star":p["star"],"done":p["done"],"pct":p["pct"]}));
+          "marks":n,"star":p["star"],"done":p["done"],"pct":p["pct"],"tag":p["tag"],"cat":p["cat"]}));
     }
     Ok(list)
 }
@@ -132,6 +137,7 @@ pub fn save(conn: &mut Connection, id: &str, patch: Value) -> Result<()> {
     {
         let valid = match key.as_str() {
             "star" | "done" => v.is_boolean(),
+            "name" | "tag" | "cat" | "summary" => v.as_str().is_some_and(|s| s.len() <= 16384),
             "pct" => v.as_u64().is_some_and(|n| n <= 100),
             "spot" | "outline" | "marks" => {
                 let s = v.as_str().unwrap_or_default();
