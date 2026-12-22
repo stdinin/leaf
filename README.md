@@ -1,8 +1,8 @@
-# 拾页 0.10.0 · 离线阅读和标注
+# 拾页 0.10.1 · 离线阅读和标注
 
-支持 Android 8.0 及以上。新版原包名为 studio.leaf.reader，版本号为 19。
+支持 Android 8.0 及以上。新版原包名为 studio.leaf.reader，版本号为 20。
 
-本次交付的拾页预览包名为 studio.leaf.reader.preview，可覆盖 0.7.0 至 0.9.1 预览版。将 LEAF_KEYSTORE 指向单独保存的预览版 .p12 文件，用 bash build.sh preview 签名并核对指纹。密钥与口令请单独保管。
+本次交付的拾页预览包名为 studio.leaf.reader.preview，可覆盖 0.7.0 至 0.10.0 预览版。将 LEAF_KEYSTORE 指向单独保存的预览版 .p12 文件，用 bash build.sh preview 签名并核对指纹。密钥与口令请单独保管。
 
 ## 安装与签名
 
@@ -12,8 +12,8 @@
 - 已对齐的未签名 APK 保持原包名。使用原密钥库可以直接签署它，再核对证书指纹。
 
   ```bash
-  apksigner sign --ks leaf.jks --ks-key-alias leaf --out Leaf-0.10.0.apk Leaf-0.10.0-unsigned.apk
-  apksigner verify --print-certs Leaf-0.10.0.apk
+  apksigner sign --ks leaf.jks --ks-key-alias leaf --out Leaf-0.10.1.apk Leaf-0.10.1-unsigned.apk
+  apksigner verify --print-certs Leaf-0.10.1.apk
   ```
 - 「拾页预览」是可与旧版并存的独立试用包。保留旧版，打开「菜单 → 备份与导出 → 完整备份到 ZIP」，再在预览中选择「从拾页备份恢复」。书架文章、离线图片、标注、收藏和阅读进度可随备份迁移。待导入链接、回收站和网页登录留在旧版。
 

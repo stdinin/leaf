@@ -1,3 +1,8 @@
+# 0.10.1 隐藏小红书多余的悬浮主标签栏
+
+- `assets/xhs_focus.js`：隐藏整条 `.user-page-sticky` / `.xhs-user-page-primary-tabs`（避免官方 sticky 脚本在隐藏顶栏后把「收藏」悬浮在页面中间），并让 `.feeds-tab-container` 顶齐展示「笔记 / 专辑 / 文件」子栏与双列收藏卡片。
+- 验证：`python test_xhs_focus.py` 通过，小米 13（`cbc817d3`）覆盖安装 `0.10.1`（`versionCode=20`）通过。
+
 # 0.10.0 小红书专注收藏（桌面 UA + 手机比例 + 双层防沉迷围栏）
 
 - 新增 `XhsFocus.java`、`assets/xhs_focus.js` 与 `test_xhs_focus.py`，在侧栏与底部加号面板新增「小红书收藏」入口，并支持 `WebChromeClient.onShowCustomView` 全屏视频播放。

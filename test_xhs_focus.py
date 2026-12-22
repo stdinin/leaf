@@ -137,10 +137,11 @@ def main():
         assert page.locator(".bottom-menu-ai").is_hidden()
         assert page.locator(".floating-btn-sets").is_hidden()
         assert page.locator("#userPageContainer .user").is_hidden()
+        assert page.locator(".user-page-sticky").is_hidden()
         assert page.locator("#tab-note").is_hidden()
+        assert page.locator("#tab-fav").is_hidden()
         assert page.locator("#tab-like").is_hidden()
         assert page.locator("#tab-hist").is_hidden()
-        assert page.locator("#tab-fav").is_visible()
         assert page.locator("#sub-board").is_visible()
         assert page.locator("#card-cover").is_visible()
         # Viewport meta injected for mobile CSS width
