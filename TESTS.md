@@ -1,3 +1,9 @@
+# 0.11.0 抖音收藏夹专注模式（双列重排 + 底部抽屉评论区）
+
+- 新增 `DyFocus.java`、`assets/dy_focus.js` 与 `test_dy_focus.py`，在侧栏与底部加号面板新增「抖音收藏」入口（加号面板拆为两行两列「小红书收藏 | B站稍后再看」与「推特点赞 | 抖音收藏」），自带顶栏一键「原网页 / 专注」切换、横屏全屏视频播放与三级返回（评论抽屉 → 视频弹窗 → 书架）。
+- Playwright 390×844 回归（`python test_dy_focus.py`）：覆盖解除 `body` `min-width: 1024px` 零横向溢出、双列收藏网格、隐藏侧栏/顶栏/个人资料/主标签/页脚、打开视频后点击评论以全宽底部抽屉展示而不把播放器挤成 54px、隐藏「AI / TA的作品 / 相关推荐 / 大家都在搜 / 听抖音 / 关注+」、拦截推荐/精选/搜索/直播/他人主页与 `snssdk1128://`、以及未登录页面完整保留。
+- JVM 原生路由白名单单测（`DyFocus.allowedUrl` / `isAuthUrl` / `isDetailUrl`，18/18 全过）与全四平台 Playwright 回归全部通过。
+
 # 0.10.10 等 Vue 水合后再执行小红书页内跳转，彻底消除 `risk pass`
 
 - `XhsFocus.java` 与 `assets/xhs_focus.js`：移除 `onProgressChanged(n>=40)` 提前注入，改为等 `onPageFinished`、`document.readyState === 'complete'` 且页面卡片水合 500ms 后，在保留导航节点布局的透明遮罩下再触发页内 Vue Router 点击进个人主页并自动切「收藏」，避免未水合时误发硬 HTTP GET 触发小红书 `risk pass`。
