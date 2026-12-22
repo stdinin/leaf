@@ -131,8 +131,9 @@ function buildCss(){
   '.video-toolbar-right{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:6px!important;min-width:0!important;flex:0 0 auto!important}',
   '.video-toolbar-left-item,.video-toolbar-left-main,.video-toolbar-item{width:auto!important;min-width:0!important;margin-right:0!important;padding:0!important}',
   '.video-desc-container,#v_desc{width:100%!important;max-width:100%!important;min-width:0!important;height:auto!important;padding:8px 12px!important;margin:0!important;box-sizing:border-box!important}',
-  '.video-desc-container .basic-desc-info,.video-desc-container .desc-info,.video-desc-container .desc-info-text{white-space:pre-wrap!important;word-break:break-word!important;font-size:14px!important;line-height:24px!important}',
-  '#commentapp,bili-comments{width:100%!important;max-width:100%!important;min-width:0!important;padding:0 12px 16px!important;margin:8px 0 0 0!important;box-sizing:border-box!important;display:block!important}',
+  '.video-desc-container .basic-desc-info,.video-desc-container .desc-info,.video-desc-container .desc-info-text{white-space:pre-wrap!important;word-break:break-word!important;font-size:14px!important;line-height:25px!important}',
+  '#commentapp{width:100%!important;max-width:100%!important;min-width:0!important;padding:0 12px 16px!important;margin:8px 0 0 0!important;box-sizing:border-box!important;display:block!important}',
+  'bili-comments{width:100%!important;max-width:100%!important;min-width:0!important;padding:0!important;margin:0!important;box-sizing:border-box!important;display:block!important}',
   '.up-panel-container,.action-list-container{width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important}',
   '.up-panel-container a[href*="space.bilibili.com"],.up-panel-container .up-avatar,.up-panel-container .up-name{pointer-events:none!important}',
   '.up-panel-container .follow-btn,.up-panel-container .charge-btn,.up-panel-container .default-btn{display:none!important}'
@@ -154,10 +155,22 @@ function syncCss(){
  }
 }
 
+const SHADOW_TAG_CSS={
+ 'bili-comments':'#limit-mask-tip{margin-left:0!important;width:100%!important}',
+ 'bili-comment-box':'#user-avatar{width:38px!important;height:38px!important;margin-right:8px!important}#user-avatar img{width:32px!important;height:32px!important}#comment-area{width:calc(100% - 46px)!important;flex:1 1 0!important}#editor{padding:6px 0!important}',
+ 'bili-comment-thread-renderer':'#div{margin-left:0!important;padding-bottom:12px!important}',
+ 'bili-comment-renderer':'#body{padding-left:0!important;padding-top:14px!important}#user-avatar{left:0!important;top:12px!important;transform-origin:left top!important;transform:scale(0.625)!important}#header{padding-left:38px!important;min-height:30px!important;display:flex!important;align-items:center!important;margin-bottom:6px!important}#ornament{display:none!important}#content,#footer{padding-left:0!important;width:100%!important}',
+ 'bili-comment-replies-renderer':'#expander{padding-left:12px!important;margin-top:6px!important;border-left:2px solid rgba(128,128,128,0.18)!important}',
+ 'bili-comment-reply-renderer':'#body{padding:6px 0!important}#user-avatar{position:relative!important;float:left!important;left:auto!important;top:2px!important;margin:0 6px 0 0!important}#main{width:auto!important;display:block!important;overflow:visible!important}#footer{padding-right:0!important;clear:both!important}',
+ 'bili-comment-action-buttons-renderer':':host{flex-wrap:wrap!important;row-gap:4px!important}:host>*:not(:first-child){margin-left:14px!important}#more{margin-right:0!important}'
+}
+
 function patchShadowTree(root,depth){
  if(!root||depth>5)return
- if(root.shadowRoot){
-  let st=root.shadowRoot.getElementById(SHADOW_STYLE_ID)
+ const sr=root.shadowRoot
+ if(sr){
+  const tag=(root.tagName||'').toLowerCase()
+  let st=sr.getElementById(SHADOW_STYLE_ID)
   if(!st){
    st=document.createElement('style')
    st.id=SHADOW_STYLE_ID
@@ -171,11 +184,23 @@ function patchShadowTree(root,depth){
     '#footer{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:4px 12px!important}',
     '#pubdate,#like,#dislike,#reply{margin-right:0!important;flex:0 0 auto!important}',
     'a[href*="space.bilibili.com"],a[href*="search.bilibili.com"]{pointer-events:none!important}',
-    '.notice,.ad-wrap,[class*="notice-banner"],.fixed-reply-box,#fixed-commentbox,.leaf-bili-hide{display:none!important}'
+    '.notice,.ad-wrap,[class*="notice-banner"],.fixed-reply-box,#fixed-commentbox,.leaf-bili-hide{display:none!important}',
+    SHADOW_TAG_CSS[tag]||''
    ].join('\n')
-   root.shadowRoot.appendChild(st)
+   sr.appendChild(st)
   }
-  const all=root.shadowRoot.querySelectorAll('*')
+  if((tag==='bili-comments'||tag==='bili-comment-replies-renderer')&&!sr.__leafObs){
+   sr.__leafObs=new MutationObserver(()=>{
+    if(STATE.shadowTimer)return
+    STATE.shadowTimer=setTimeout(()=>{
+     STATE.shadowTimer=0
+     const c=document.querySelector('bili-comments')
+     if(c&&focusActive())patchShadowTree(c,0)
+    },100)
+   })
+   sr.__leafObs.observe(sr,{childList:true,subtree:true})
+  }
+  const all=sr.querySelectorAll('*')
   for(const node of all){
    if(node.shadowRoot)patchShadowTree(node,depth+1)
    if(depth<=2&&!node.classList.contains('leaf-bili-hide')){

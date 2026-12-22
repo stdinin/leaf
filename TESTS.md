@@ -1,3 +1,8 @@
+# 0.10.5 B 站评论区移动端全宽重排
+
+- `assets/bili_focus.js`：针对 B 站评论区各 Lit Web Component 精准移除桌面端 80px / 34px 左侧头像空白竖栏——主评论（`bili-comment-renderer`）头像缩为 30px 仅与用户名同行，正文/配图/底栏占满 100% 宽度并隐藏右侧挂件；嵌套回复（`bili-comment-replies-renderer` / `bili-comment-reply-renderer`）改用 12px 细竖线轻缩进与行内左浮动头像，第 2 行起铺满整行；评论框头像缩至 38px，并监听 Shadow DOM 新增节点使展开回复和翻页评论即时生效。
+- 验证：`python test_bili_focus.py`（新增嵌套 Shadow DOM 全宽评论断言）与小米 13（`cbc817d3`）真机评论区与展开回复实测全部通过。
+
 # 0.10.4 收口 B 站稍后再看操作栏与评论区细节
 
 - `assets/bili_focus.js`：运行时标记 `.list-header-filter` / `.list-header-options` 的真实父容器为竖排两行（彻底找回被中间包裹层挤出右屏的「搜索 / 清除已看完 / 批量管理 / 播放全部」），简介折叠行高与 72px 盒高对齐（`24px` 整 3 行无半行裁切），并阻止评论区时间、点赞数字与「回复」按钮被挤断换行。

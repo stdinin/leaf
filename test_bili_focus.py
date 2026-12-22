@@ -136,20 +136,36 @@ body { margin: 0; }
   </div>
 </div>
 <script>
-// Build realistic open Shadow DOM inside <bili-comments>
+// Build realistic nested open Shadow DOM inside <bili-comments> matching Bilibili Lit components
 const host = document.getElementById('bili-comments');
 const sr = host.attachShadow({mode: 'open'});
 sr.innerHTML = `<div id="contents">
   <div id="feed">
-    <div class="comment-item" style="max-width:668px">
-      <a id="shadow-user" href="https://space.bilibili.com/9999">评论用户A</a>
-      <a id="shadow-search" href="https://search.bilibili.com/all?keyword=hot">热搜词条</a>
-      <span id="shadow-text">这条 Shadow DOM 评论必须完整保留可见！</span>
-      <button id="shadow-expand" onclick="window.__shadowExpanded=true">展开回复</button>
-    </div>
+    <bili-comment-thread-renderer id="t1"></bili-comment-thread-renderer>
   </div>
   <div id="sticky-composer" style="position:fixed;bottom:0;left:0;width:390px;height:68px;background:#fff">底部悬浮评论框</div>
 </div>`;
+const t1 = sr.getElementById('t1');
+const t1sr = t1.attachShadow({mode: 'open'});
+t1sr.innerHTML = `<style>#div{margin-left:80px;border-bottom:1px solid #eee}</style>
+  <bili-comment-renderer id="c1"></bili-comment-renderer>
+  <bili-comment-replies-renderer id="r1"></bili-comment-replies-renderer>
+  <div id="div"></div>`;
+const c1 = t1sr.getElementById('c1');
+const c1sr = c1.attachShadow({mode: 'open'});
+c1sr.innerHTML = `<style>#body{position:relative;padding-left:80px;padding-top:22px}#user-avatar{position:absolute;left:20px;top:22px;width:48px;height:48px}#main,#content{width:100%}</style>
+  <div id="body"><div id="user-avatar"></div><div id="main">
+    <div id="header"><a id="shadow-user" href="https://space.bilibili.com/9999">评论用户A</a></div>
+    <div id="content"><a id="shadow-search" href="https://search.bilibili.com/all?keyword=hot">热搜词条</a><span id="shadow-text">这条 Shadow DOM 评论必须占满整行宽度且完整保留可见！</span></div>
+    <div id="footer"><button id="shadow-expand" onclick="window.__shadowExpanded=true">展开回复</button></div>
+  </div></div>`;
+const r1 = t1sr.getElementById('r1');
+const r1sr = r1.attachShadow({mode: 'open'});
+r1sr.innerHTML = `<style>#expander{padding-left:80px}</style><div id="expander"><bili-comment-reply-renderer id="rr1"></bili-comment-reply-renderer></div>`;
+const rr1 = r1sr.getElementById('rr1');
+const rr1sr = rr1.attachShadow({mode: 'open'});
+rr1sr.innerHTML = `<style>#body{position:relative;padding:8px 0 8px 34px}#user-avatar{position:absolute;left:0;width:24px;height:24px}#main{width:100%;overflow:hidden}</style>
+  <div id="body"><div id="user-avatar"></div><div id="main">回复正文占满整行</div><div id="footer">2026-12-22</div></div>`;
 </script>
 </body></html>"""
 
@@ -263,11 +279,29 @@ def main():
         # Long video title must wrap instead of clipping on 390px phone
         title_ws = page.evaluate("getComputedStyle(document.getElementById('title-link')).whiteSpace")
         assert title_ws == "normal", f"Video title must wrap, got white-space={title_ws}"
-        page.evaluate("document.getElementById('bili-comments').shadowRoot.getElementById('shadow-expand').click()")
+        # Full-width comment layout: 80px desktop left gutters removed on thread, comment body, replies, and reply item
+        layout = page.evaluate("""() => {
+            const t1 = document.getElementById('bili-comments').shadowRoot.getElementById('t1').shadowRoot;
+            const c1 = t1.getElementById('c1').shadowRoot;
+            const r1 = t1.getElementById('r1').shadowRoot;
+            const rr1 = r1.getElementById('rr1').shadowRoot;
+            return {
+                divMl: getComputedStyle(t1.getElementById('div')).marginLeft,
+                bodyPl: getComputedStyle(c1.getElementById('body')).paddingLeft,
+                headerPl: getComputedStyle(c1.getElementById('header')).paddingLeft,
+                contentWidth: c1.getElementById('content').getBoundingClientRect().width,
+                repliesPl: getComputedStyle(r1.getElementById('expander')).paddingLeft,
+                replyBodyPl: getComputedStyle(rr1.getElementById('body')).paddingLeft,
+            };
+        }""")
+        assert layout["divMl"] == "0px" and layout["bodyPl"] == "0px" and layout["headerPl"] == "38px", layout
+        assert layout["contentWidth"] >= 350, f"Comment content should span full phone width, got {layout}"
+        assert layout["repliesPl"] == "12px" and layout["replyBodyPl"] == "0px", layout
+        page.evaluate("document.getElementById('bili-comments').shadowRoot.getElementById('t1').shadowRoot.getElementById('c1').shadowRoot.getElementById('shadow-expand').click()")
         assert page.evaluate("window.__shadowExpanded === true")
         cur_url = page.evaluate("location.href")
-        # Clicking disallowed search link inside Shadow DOM must be intercepted by composedPath() guard
-        page.evaluate("document.getElementById('bili-comments').shadowRoot.getElementById('shadow-search').click()")
+        # Clicking disallowed search link inside nested Shadow DOM must be intercepted by composedPath() guard
+        page.evaluate("document.getElementById('bili-comments').shadowRoot.getElementById('t1').shadowRoot.getElementById('c1').shadowRoot.getElementById('shadow-search').click()")
         assert page.evaluate("location.href") == cur_url, "Shadow DOM search link should be blocked"
         assert any(ev[0] == "blocked" for ev in page.evaluate("window.__events"))
 
