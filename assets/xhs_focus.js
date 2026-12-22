@@ -23,8 +23,10 @@ function visible(el){
 }
 
 function hasLoginOrCaptcha(){
- if(/^\/(?:website-login\/)?(?:captcha|security|verify|login)/.test(location.pathname))return true
+ if(/^\/(?:website-login|captcha|security|verify|login)(?:\/|$)/.test(location.pathname))return true
  if([...document.querySelectorAll('.login-container,.login-modal,.login-box,.qrcode-img,[class*="captcha" i]')].some(visible))return true
+ const txt=(document.body&&document.body.innerText||'').trim()
+ if(txt.length>0&&txt.length<80&&/(risk pass|安全验证|滑块验证)/i.test(txt))return true
  return false
 }
 
@@ -51,7 +53,7 @@ function isAllowedUrl(raw,uid){
  const h=u.hostname.toLowerCase()
  if(h!=='www.xiaohongshu.com'&&h!=='xiaohongshu.com')return false
  const p=u.pathname.replace(/\/+$/,'')
- if(/^\/(?:website-login\/)?(?:captcha|security|verify)/.test(p))return true
+ if(/^\/(?:website-login|captcha|security|verify)(?:\/|$)/.test(p))return true
  if(!uid)return false
  if(p==='/user/profile/'+uid){
   const tab=u.searchParams.get('tab')

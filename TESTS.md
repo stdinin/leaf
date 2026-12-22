@@ -1,3 +1,9 @@
+# 0.10.8 全平台专注入口新增一键「原网页 / 专注」切换与小红书风控页放行
+
+- `XhsFocus.java`、`BiliFocus.java`、`XFocus.java`：在顶栏与「选项」菜单统一新增一键「原网页 / 专注」切换。开启「原网页」时彻底关闭 `*_focus.js` 净化与拦截、放行全部 HTTPS 跳转（仍拦截 `xhsdiscover://` / `bilibili://` / `twitter://` 等 App 唤起）、切为 `loadWithOverviewMode(true)` 并重载当前页，遇登录、风控或验证卡住可一键脱困；完成后点「专注」自动恢复手机宽专注模式。
+- `XhsFocus.java` 与 `assets/xhs_focus.js`：补充放行小红书 `/website-login/...` 全部子路径与 `risk pass` 风控验证页。
+- 验证：三平台 Playwright 回归与 `XhsFocus`/`BiliFocus`/`XFocus` JVM 路由单测全过，小米 13（`cbc817d3`）覆盖安装 `0.10.8`（`versionCode=27`）通过。
+
 # 0.10.7 放行新版 X 登录流程（`/i/jf/onboarding/web`）
 
 - `XFocus.java` 与 `assets/x_focus.js`：将新版 X 统一登录流路径 `/i/jf/onboarding`、`jf.x.com/onboarding`、`/account/*`、`/i/oauth*`、`/i/sso*` 及新版输入框（`autocomplete*="username"`、`username_or_email`、`#jf-input-*`）加入认证放行白名单，修复点击「继续」切换密码/验证步骤时被路由围栏拦住的问题。

@@ -17,8 +17,8 @@ final class BiliFocus {
     static final String LOGIN_URL="https://passport.bilibili.com/login?gourl=https%3A%2F%2Fwww.bilibili.com%2Fwatchlater%2Flist";
     final Main a;
     WebView view;
-    TextView titleView,modeBtn;
-    boolean unlocked;
+    TextView titleView,rawBtn,modeBtn;
+    boolean rawMode;
     long lastToast;
     String lastAppliedUrl="";
     View customView;
@@ -28,16 +28,14 @@ final class BiliFocus {
     BiliFocus(Main owner){this.a=owner;}
 
     /** Pure URL allowlist for native WebViewClient navigation interception (also JVM-testable). */
-    static boolean allowedUrl(String url,boolean unlocked){
+    static boolean allowedUrl(String url,boolean rawMode){
         if(url==null||!url.startsWith("https://"))return false;
         try{
             java.net.URI u=new java.net.URI(url);
             String host=u.getHost();
             if(host==null||u.getPort()!=-1)return false;
+            if(rawMode)return true;
             String h=host.toLowerCase(Locale.ROOT);
-            if(unlocked){
-                return h.equals("bilibili.com")||h.endsWith(".bilibili.com");
-            }
             if(h.equals("passport.bilibili.com"))return true;
             String p=u.getRawPath()==null?"":u.getRawPath().replaceFirst("/+$","");
             if(h.equals("account.bilibili.com")){
@@ -63,7 +61,7 @@ final class BiliFocus {
     }
 
     void open(){
-        unlocked=false;
+        rawMode=false;
         WebView v=view=a.makeWeb();
         WebSettings s=v.getSettings();
         // Desktop UA prevents m.bilibili.com app-redirect walls; loadWithOverviewMode(false) keeps phone CSS width.
@@ -80,13 +78,16 @@ final class BiliFocus {
         LinearLayout top=a.stack(true);a.pad(top,3,2);
         top.addView(a.button("back","返回书架",()->a.home()));
         titleView=a.action("B站稍后再看",()->{
-            unlocked=false;updateHeader(false);
-            v.loadUrl(LIST_URL);
+            if(rawMode)toggleRawMode(false);
+            else v.loadUrl(LIST_URL);
         });
         titleView.setTextSize(15);titleView.setSingleLine();titleView.setEllipsize(TextUtils.TruncateAt.END);
         a.stretch(top,titleView);
+        rawBtn=a.action("原网页",()->toggleRawMode(!rawMode));
+        a.pad(rawBtn,4,8);rawBtn.setTextSize(13);
+        top.addView(rawBtn);
         modeBtn=a.action("选项",this::showMenu);
-        a.pad(modeBtn,5,8);modeBtn.setTextSize(13);
+        a.pad(modeBtn,4,8);modeBtn.setTextSize(13);
         top.addView(modeBtn);
         a.screen.addView(top);
         ProgressBar progress=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
@@ -96,7 +97,7 @@ final class BiliFocus {
         v.setWebChromeClient(new WebChromeClient(){
             @Override public void onProgressChanged(WebView w,int n){
                 progress.setProgress(n);progress.setVisibility(n>=100?View.INVISIBLE:View.VISIBLE);
-                if(w==view&&n>=40){
+                if(w==view&&!rawMode&&n>=40){
                     String cur=w.getUrl();
                     if(cur!=null&&!cur.equals(lastAppliedUrl)){
                         lastAppliedUrl=cur;
@@ -124,7 +125,7 @@ final class BiliFocus {
                     // Swallow bilibili://, intent:// and other app-launch schemes
                     return true;
                 }
-                if(!allowedUrl(target,unlocked)){
+                if(!allowedUrl(target,rawMode)){
                     toastBlocked("专注模式：仅限浏览 B 站稍后再看");
                     return true;
                 }
@@ -133,7 +134,7 @@ final class BiliFocus {
             @Override public void onPageStarted(WebView w,String u,Bitmap icon){
                 if(w!=view)return;
                 lastAppliedUrl="";
-                if(!unlocked&&!allowedUrl(u,false)){
+                if(!rawMode&&!allowedUrl(u,false)){
                     toastBlocked("专注模式：已返回 B 站稍后再看");
                     w.stopLoading();
                     w.loadUrl(LIST_URL);
@@ -159,41 +160,56 @@ final class BiliFocus {
         v.loadUrl(LIST_URL);
     }
 
+    void toggleRawMode(boolean enable){
+        if(view==null)return;
+        rawMode=enable;
+        lastAppliedUrl="";
+        view.getSettings().setLoadWithOverviewMode(rawMode);
+        updateHeader(false);
+        if(rawMode){
+            a.note("已切换为原网页（关闭重排与拦截），完成后点「专注」恢复");
+            view.reload();
+        }else{
+            String cur=view.getUrl();
+            if(allowedUrl(cur,false)&&cur!=null&&!cur.contains("passport.bilibili.com"))view.reload();
+            else view.loadUrl(LIST_URL);
+        }
+    }
+
     void applyGuard(){
-        if(view==null||a.web!=view)return;
+        if(rawMode||view==null||a.web!=view)return;
         try{
-            JSONObject cfg=new JSONObject().put("unlocked",unlocked);
+            JSONObject cfg=new JSONObject().put("unlocked",false);
             view.evaluateJavascript(a.asset("bili_focus.js")+"\nwindow.__leafBiliApply("+cfg+");",null);
         }catch(Exception ignored){}
     }
 
     void updateHeader(boolean needLogin){
+        if(rawBtn!=null)rawBtn.setText(rawMode?"专注":"原网页");
         if(titleView==null)return;
-        if(needLogin)titleView.setText("B站 · 请先登录");
-        else if(unlocked)titleView.setText("B站 · 登录模式");
+        if(rawMode)titleView.setText("B站 · 原网页");
+        else if(needLogin)titleView.setText("B站 · 请先登录");
         else titleView.setText("B站稍后再看");
     }
 
     void showMenu(){
         String[] opts={
+            rawMode?"恢复专注模式":"当前显示原网页（关闭重排与拦截）",
             "回到稍后再看列表",
             "刷新当前页",
-            unlocked?"恢复专注模式锁定":"登录 / 切换账号（临时解锁）",
             "打开 B 站登录页"
         };
         a.menu("B站稍后再看",opts,i->{
             if(view==null)return;
             if(i==0){
-                unlocked=false;updateHeader(false);
-                view.loadUrl(LIST_URL);
+                toggleRawMode(!rawMode);
             }else if(i==1){
-                view.reload();
+                rawMode=false;view.getSettings().setLoadWithOverviewMode(false);updateHeader(false);
+                view.loadUrl(LIST_URL);
             }else if(i==2){
-                unlocked=!unlocked;updateHeader(false);
-                if(unlocked){a.note("已临时解锁以便登录或验证，完成后点回到列表即可恢复锁定");applyGuard();}
-                else view.loadUrl(LIST_URL);
+                view.reload();
             }else if(i==3){
-                unlocked=false;updateHeader(true);
+                rawMode=false;view.getSettings().setLoadWithOverviewMode(false);updateHeader(true);
                 view.loadUrl(LOGIN_URL);
             }
         });
@@ -210,6 +226,11 @@ final class BiliFocus {
         if(customView!=null){exitVideo();return;}
         WebView target=view;
         if(target==null){a.home();return;}
+        if(rawMode){
+            if(target.canGoBack())target.goBack();
+            else a.home();
+            return;
+        }
         target.evaluateJavascript("window.__leafBiliBack&&window.__leafBiliBack()",val->{
             if(view!=target||a.isDestroyed())return;
             if("true".equals(val))return;
@@ -248,23 +269,23 @@ final class BiliFocus {
 
     void close(){
         exitVideo();
-        view=null;titleView=null;modeBtn=null;
+        view=null;titleView=null;rawBtn=null;modeBtn=null;
     }
 
     final class Bridge {
         @JavascriptInterface public void blocked(String msg){
-            a.runOnUiThread(()->{if(a.biliFocus==BiliFocus.this&&!a.isDestroyed())toastBlocked(msg);});
+            a.runOnUiThread(()->{if(a.biliFocus==BiliFocus.this&&!a.isDestroyed()&&!rawMode)toastBlocked(msg);});
         }
         @JavascriptInterface public void loginNeeded(){
             a.runOnUiThread(()->{
-                if(a.biliFocus!=BiliFocus.this||a.isDestroyed())return;
+                if(a.biliFocus!=BiliFocus.this||a.isDestroyed()||rawMode)return;
                 updateHeader(true);
-                toastBlocked("请先登录 B 站，登录后自动进入稍后再看");
+                toastBlocked("请先登录 B 站，若页面卡住可点顶部「原网页」");
             });
         }
         @JavascriptInterface public void onReady(){
             a.runOnUiThread(()->{
-                if(a.biliFocus!=BiliFocus.this||a.isDestroyed())return;
+                if(a.biliFocus!=BiliFocus.this||a.isDestroyed()||rawMode)return;
                 updateHeader(false);
             });
         }

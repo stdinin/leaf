@@ -18,8 +18,8 @@ final class XFocus {
     static final String LOGIN_URL="https://x.com/i/jf/onboarding/web?redirect_after_login=%2Fi%2Fhistory%2Flikes&mode=login";
     final Main a;
     WebView view;
-    TextView titleView,modeBtn;
-    boolean unlocked;
+    TextView titleView,rawBtn,modeBtn;
+    boolean rawMode;
     boolean wasLoginPage;
     long lastToast;
     String lastAppliedUrl="";
@@ -60,18 +60,14 @@ final class XFocus {
     }
 
     /** Pure URL allowlist for native WebViewClient navigation interception (also JVM-testable). */
-    static boolean allowedUrl(String url,boolean unlocked){
+    static boolean allowedUrl(String url,boolean rawMode){
         if(url==null||!url.startsWith("https://"))return false;
         try{
             java.net.URI u=new java.net.URI(url);
             String host=u.getHost();
             if(host==null||u.getPort()!=-1)return false;
+            if(rawMode)return true;
             String h=host.toLowerCase(Locale.ROOT);
-            if(unlocked){
-                return h.equals("x.com")||h.endsWith(".x.com")
-                    ||h.equals("twitter.com")||h.endsWith(".twitter.com")
-                    ||h.equals("accounts.google.com")||h.equals("appleid.apple.com");
-            }
             if(isAuthUrl(url))return true;
             if(!h.equals("x.com")&&!h.equals("www.x.com")&&!h.equals("twitter.com")&&!h.equals("www.twitter.com"))return false;
             String p=u.getRawPath()==null?"":u.getRawPath().replaceFirst("/+$","");
@@ -84,7 +80,7 @@ final class XFocus {
     }
 
     void open(){
-        unlocked=false;
+        rawMode=false;
         wasLoginPage=false;
         WebView v=view=a.makeWeb();
         WebSettings s=v.getSettings();
@@ -103,13 +99,16 @@ final class XFocus {
         top.addView(a.button("back","返回书架",()->{if(!a.saving)a.home();}));
         titleView=a.action("推特点赞",()->{
             if(a.saving)return;
-            unlocked=false;updateHeader(false);
-            v.loadUrl(LIKES_URL);
+            if(rawMode)toggleRawMode(false);
+            else v.loadUrl(LIKES_URL);
         });
         titleView.setTextSize(15);titleView.setSingleLine();titleView.setEllipsize(TextUtils.TruncateAt.END);
         a.stretch(top,titleView);
+        rawBtn=a.action("原网页",()->{if(!a.saving)toggleRawMode(!rawMode);});
+        a.pad(rawBtn,4,8);rawBtn.setTextSize(13);
+        top.addView(rawBtn);
         modeBtn=a.action("选项",this::showMenu);
-        a.pad(modeBtn,5,8);modeBtn.setTextSize(13);
+        a.pad(modeBtn,4,8);modeBtn.setTextSize(13);
         top.addView(modeBtn);
         a.save=a.action("保存",()->{
             if(a.saving){a.cancel=true;return;}
@@ -125,7 +124,7 @@ final class XFocus {
         v.setWebChromeClient(new WebChromeClient(){
             @Override public void onProgressChanged(WebView w,int n){
                 progress.setProgress(n);progress.setVisibility(n>=100?View.INVISIBLE:View.VISIBLE);
-                if(w==view&&n>=40){
+                if(w==view&&!rawMode&&n>=40){
                     String cur=w.getUrl();
                     if(cur!=null&&!cur.equals(lastAppliedUrl)){
                         lastAppliedUrl=cur;
@@ -153,7 +152,7 @@ final class XFocus {
                     // Swallow twitter://, x://, intent:// app redirects
                     return true;
                 }
-                if(!allowedUrl(target,unlocked)){
+                if(!allowedUrl(target,rawMode)){
                     if(wasLoginPage&&(target.equals("https://x.com/home")||target.equals("https://x.com/"))){
                         wasLoginPage=false;
                         w.loadUrl(LIKES_URL);
@@ -168,13 +167,14 @@ final class XFocus {
             @Override public void onPageStarted(WebView w,String u,Bitmap icon){
                 if(w!=view)return;
                 lastAppliedUrl="";
+                if(rawMode){a.sourceURL=u;updateHeader(false);return;}
                 if(isAuthUrl(u)){
                     wasLoginPage=true;
                     a.sourceURL=u;
                     updateHeader(true);
                     return;
                 }
-                if(!unlocked&&!allowedUrl(u,false)){
+                if(!allowedUrl(u,false)){
                     if(wasLoginPage){
                         wasLoginPage=false;
                         a.note("已登录，正在进入推特点赞");
@@ -206,45 +206,60 @@ final class XFocus {
         v.loadUrl(LIKES_URL);
     }
 
+    void toggleRawMode(boolean enable){
+        if(view==null)return;
+        rawMode=enable;
+        lastAppliedUrl="";
+        view.getSettings().setLoadWithOverviewMode(rawMode);
+        updateHeader(false);
+        if(rawMode){
+            a.note("已切换为原网页（关闭净化与拦截），登录或验证完成后点「专注」恢复");
+            view.reload();
+        }else{
+            String cur=view.getUrl();
+            if(allowedUrl(cur,false)&&!isAuthUrl(cur))view.reload();
+            else view.loadUrl(LIKES_URL);
+        }
+    }
+
     void applyGuard(){
-        if(view==null||a.web!=view)return;
+        if(rawMode||view==null||a.web!=view)return;
         try{
-            JSONObject cfg=new JSONObject().put("unlocked",unlocked);
+            JSONObject cfg=new JSONObject().put("unlocked",false);
             view.evaluateJavascript(a.asset("x_focus.js")+"\nwindow.__leafXApply("+cfg+");",null);
         }catch(Exception ignored){}
     }
 
     void updateHeader(boolean needLogin){
+        if(rawBtn!=null)rawBtn.setText(rawMode?"专注":"原网页");
         if(titleView==null)return;
-        if(needLogin)titleView.setText("推特 · 请先登录");
-        else if(unlocked)titleView.setText("推特 · 登录模式");
+        if(rawMode)titleView.setText("推特 · 原网页");
+        else if(needLogin)titleView.setText("推特 · 请先登录");
         else titleView.setText("推特点赞");
     }
 
     void showMenu(){
         String[] opts={
+            rawMode?"恢复专注模式":"当前显示原网页（关闭净化与拦截）",
             "回到推特点赞",
             "切换到推特书签",
             "刷新当前页",
-            unlocked?"恢复专注模式锁定":"登录 / 切换账号（临时解锁）",
             "打开 X 登录页"
         };
         a.menu("推特点赞",opts,i->{
             if(view==null)return;
             if(i==0){
-                unlocked=false;updateHeader(false);
-                view.loadUrl(LIKES_URL);
+                toggleRawMode(!rawMode);
             }else if(i==1){
-                unlocked=false;updateHeader(false);
-                view.loadUrl(BOOKMARKS_URL);
+                rawMode=false;view.getSettings().setLoadWithOverviewMode(false);updateHeader(false);
+                view.loadUrl(LIKES_URL);
             }else if(i==2){
-                view.reload();
+                rawMode=false;view.getSettings().setLoadWithOverviewMode(false);updateHeader(false);
+                view.loadUrl(BOOKMARKS_URL);
             }else if(i==3){
-                unlocked=!unlocked;updateHeader(false);
-                if(unlocked){a.note("已临时解锁以便登录或验证，完成后点回到点赞即可恢复锁定");applyGuard();}
-                else view.loadUrl(LIKES_URL);
+                view.reload();
             }else if(i==4){
-                unlocked=false;wasLoginPage=true;updateHeader(true);
+                rawMode=false;wasLoginPage=true;view.getSettings().setLoadWithOverviewMode(false);updateHeader(true);
                 view.loadUrl(LOGIN_URL);
             }
         });
@@ -261,6 +276,11 @@ final class XFocus {
         if(customView!=null){exitVideo();return;}
         WebView target=view;
         if(target==null){a.home();return;}
+        if(rawMode){
+            if(target.canGoBack())target.goBack();
+            else a.home();
+            return;
+        }
         target.evaluateJavascript("window.__leafXBack&&window.__leafXBack()",val->{
             if(view!=target||a.isDestroyed())return;
             if("true".equals(val))return;
@@ -300,24 +320,24 @@ final class XFocus {
 
     void close(){
         exitVideo();
-        view=null;titleView=null;modeBtn=null;
+        view=null;titleView=null;rawBtn=null;modeBtn=null;
     }
 
     final class Bridge {
         @JavascriptInterface public void blocked(String msg){
-            a.runOnUiThread(()->{if(a.xFocus==XFocus.this&&!a.isDestroyed())toastBlocked(msg);});
+            a.runOnUiThread(()->{if(a.xFocus==XFocus.this&&!a.isDestroyed()&&!rawMode)toastBlocked(msg);});
         }
         @JavascriptInterface public void loginNeeded(){
             a.runOnUiThread(()->{
-                if(a.xFocus!=XFocus.this||a.isDestroyed())return;
+                if(a.xFocus!=XFocus.this||a.isDestroyed()||rawMode)return;
                 wasLoginPage=true;
                 updateHeader(true);
-                toastBlocked("请先登录 X，登录后自动进入推特点赞");
+                toastBlocked("请先登录 X，若页面卡住可点顶部「原网页」");
             });
         }
         @JavascriptInterface public void onReady(){
             a.runOnUiThread(()->{
-                if(a.xFocus!=XFocus.this||a.isDestroyed())return;
+                if(a.xFocus!=XFocus.this||a.isDestroyed()||rawMode)return;
                 updateHeader(false);
             });
         }

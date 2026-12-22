@@ -16,8 +16,8 @@ final class XhsFocus {
     static final String HOME="https://www.xiaohongshu.com/explore";
     final Main a;
     WebView view;
-    TextView titleView,modeBtn;
-    boolean unlocked;
+    TextView titleView,rawBtn,modeBtn;
+    boolean rawMode;
     long lastToast;
     View customView;
     WebChromeClient.CustomViewCallback customCallback;
@@ -34,21 +34,22 @@ final class XhsFocus {
     }
 
     /** Pure URL allowlist for native WebViewClient navigation interception (also JVM-testable via URI). */
-    static boolean allowedUrl(String url,String ownUid,boolean unlocked){
+    static boolean allowedUrl(String url,String ownUid,boolean rawMode){
         if(url==null||!url.startsWith("https://"))return false;
         try{
             java.net.URI u=new java.net.URI(url);
             String host=u.getHost();
             if(host==null||u.getPort()!=-1)return false;
+            if(rawMode)return true;
             String h=host.toLowerCase(Locale.ROOT);
-            if(unlocked){
+            if(!validUid(ownUid)){
                 return h.equals("xiaohongshu.com")||h.endsWith(".xiaohongshu.com")
                     ||h.equals("xhslink.com")||h.endsWith(".xhslink.com");
             }
-            if(!h.equals("www.xiaohongshu.com")&&!h.equals("xiaohongshu.com"))return false;
             String p=u.getRawPath()==null?"":u.getRawPath().replaceFirst("/+$","");
-            if(p.matches("/(?:website-login/)?(?:captcha|security|verify)(?:/.*)?"))return true;
-            if(!validUid(ownUid))return false;
+            if(h.endsWith(".xiaohongshu.com")&&p.startsWith("/website-login"))return true;
+            if(!h.equals("www.xiaohongshu.com")&&!h.equals("xiaohongshu.com"))return false;
+            if(p.matches("/(?:website-login|captcha|security|verify)(?:/.*)?"))return true;
             if(p.equals("/user/profile/"+ownUid)){
                 String q=u.getRawQuery();
                 if(q==null||q.isEmpty())return true;
@@ -73,7 +74,7 @@ final class XhsFocus {
 
     void open(){
         String savedUid=uid();
-        unlocked=!validUid(savedUid);
+        rawMode=false;
         WebView v=view=a.makeWeb();
         WebSettings s=v.getSettings();
         // Desktop UA prevents mobile app-redirect walls; loadWithOverviewMode(false) keeps phone CSS width (~390px).
@@ -89,16 +90,20 @@ final class XhsFocus {
 
         LinearLayout top=a.stack(true);a.pad(top,3,2);
         top.addView(a.button("back","返回书架",()->{if(!a.saving)a.home();}));
-        titleView=a.action(unlocked?"小红书 · 请先登录":"小红书收藏",()->{
+        titleView=a.action(validUid(savedUid)?"小红书收藏":"小红书 · 请先登录",()->{
             if(a.saving)return;
             String id=uid();
-            if(validUid(id))v.loadUrl(favUrl(id));
+            if(rawMode)toggleRawMode(false);
+            else if(validUid(id))v.loadUrl(favUrl(id));
             else v.loadUrl(HOME);
         });
         titleView.setTextSize(15);titleView.setSingleLine();titleView.setEllipsize(TextUtils.TruncateAt.END);
         a.stretch(top,titleView);
+        rawBtn=a.action("原网页",()->{if(!a.saving)toggleRawMode(!rawMode);});
+        a.pad(rawBtn,4,8);rawBtn.setTextSize(13);
+        top.addView(rawBtn);
         modeBtn=a.action("选项",this::showMenu);
-        a.pad(modeBtn,5,8);modeBtn.setTextSize(13);
+        a.pad(modeBtn,4,8);modeBtn.setTextSize(13);
         top.addView(modeBtn);
         a.save=a.action("保存",()->{
             if(a.saving){a.cancel=true;return;}
@@ -133,7 +138,7 @@ final class XhsFocus {
                     // Swallow app-scheme redirects (xhsdiscover://, intent://, etc.)
                     return true;
                 }
-                if(!allowedUrl(target,uid(),unlocked)){
+                if(!allowedUrl(target,uid(),rawMode)){
                     toastBlocked("专注收藏模式：仅限浏览小红书收藏");
                     return true;
                 }
@@ -141,7 +146,7 @@ final class XhsFocus {
             }
             @Override public void onPageStarted(WebView w,String u,Bitmap icon){
                 if(w!=view)return;
-                if(!unlocked&&validUid(uid())&&!allowedUrl(u,uid(),false)){
+                if(!rawMode&&validUid(uid())&&!allowedUrl(u,uid(),false)){
                     toastBlocked("专注收藏模式：已返回我的收藏");
                     w.stopLoading();
                     w.loadUrl(favUrl(uid()));
@@ -163,47 +168,67 @@ final class XhsFocus {
         String startUrl=validUid(savedUid)?favUrl(savedUid):HOME;
         a.sourceURL=startUrl;
         v.loadUrl(startUrl);
-        if(unlocked)a.note("请先登录小红书，登录后自动进入专注收藏");
+        if(!validUid(savedUid))a.note("请先登录小红书，若卡住可点顶部「原网页」");
+    }
+
+    void toggleRawMode(boolean enable){
+        if(view==null)return;
+        rawMode=enable;
+        view.getSettings().setLoadWithOverviewMode(rawMode);
+        updateHeader();
+        if(rawMode){
+            a.note("已切换为原网页（关闭净化与拦截），登录或验证完成后点「专注」恢复");
+            view.reload();
+        }else{
+            String id=uid();
+            String cur=view.getUrl();
+            if(validUid(id)&&allowedUrl(cur,id,false)&&cur!=null&&!cur.contains("/website-login")){
+                view.reload();
+            }else if(validUid(id)){
+                view.loadUrl(favUrl(id));
+            }else{
+                view.loadUrl(HOME);
+            }
+        }
     }
 
     void applyGuard(){
-        if(view==null||a.web!=view)return;
+        if(rawMode||view==null||a.web!=view)return;
         try{
-            JSONObject cfg=new JSONObject().put("uid",uid()).put("unlocked",unlocked);
+            JSONObject cfg=new JSONObject().put("uid",uid()).put("unlocked",!validUid(uid()));
             view.evaluateJavascript(a.asset("xhs_focus.js")+"\nwindow.__leafXhsApply("+cfg+");",null);
         }catch(Exception ignored){}
     }
 
     void updateHeader(){
+        if(rawBtn!=null)rawBtn.setText(rawMode?"专注":"原网页");
         if(titleView==null)return;
-        if(!validUid(uid()))titleView.setText("小红书 · 请先登录");
-        else if(unlocked)titleView.setText("小红书 · 登录模式");
+        if(rawMode)titleView.setText("小红书 · 原网页");
+        else if(!validUid(uid()))titleView.setText("小红书 · 请先登录");
         else titleView.setText("小红书收藏");
     }
 
     void showMenu(){
         boolean hasId=validUid(uid());
         ArrayList<String> opts=new ArrayList<>();
+        opts.add(rawMode?"恢复专注收藏模式":"当前显示原网页（关闭净化与拦截）");
         opts.add("回到我的收藏");
         opts.add("刷新当前页");
-        opts.add(unlocked?"恢复专注收藏锁定":"登录 / 切换账号（临时解锁）");
         if(hasId)opts.add("重新识别小红书账号");
         a.menu("小红书收藏",opts.toArray(new String[0]),i->{
             if(view==null)return;
             if(i==0){
-                String id=uid();
-                if(validUid(id)){unlocked=false;updateHeader();view.loadUrl(favUrl(id));}
-                else view.loadUrl(HOME);
+                toggleRawMode(!rawMode);
             }else if(i==1){
-                view.reload();
+                rawMode=false;view.getSettings().setLoadWithOverviewMode(false);updateHeader();
+                String id=uid();
+                if(validUid(id))view.loadUrl(favUrl(id));
+                else view.loadUrl(HOME);
             }else if(i==2){
-                unlocked=!unlocked;updateHeader();
-                if(unlocked){a.note("已临时解锁以便登录或验证，完成后再锁定即可");applyGuard();}
-                else if(validUid(uid())){view.loadUrl(favUrl(uid()));}
-                else applyGuard();
+                view.reload();
             }else if(i==3){
                 a.prefs.edit().remove(PREF_UID).apply();
-                unlocked=true;updateHeader();
+                rawMode=false;view.getSettings().setLoadWithOverviewMode(false);updateHeader();
                 view.loadUrl(HOME);
                 a.note("已清除记录，进入个人页后将自动重新识别账号");
             }
@@ -221,6 +246,11 @@ final class XhsFocus {
         if(customView!=null){exitVideo();return;}
         WebView target=view;
         if(target==null){a.home();return;}
+        if(rawMode){
+            if(target.canGoBack())target.goBack();
+            else a.home();
+            return;
+        }
         target.evaluateJavascript("window.__leafXhsBack&&window.__leafXhsBack()",val->{
             if(view!=target||a.isDestroyed())return;
             if("true".equals(val))return;
@@ -238,17 +268,17 @@ final class XhsFocus {
 
     void close(){
         exitVideo();
-        view=null;titleView=null;modeBtn=null;
+        view=null;titleView=null;rawBtn=null;modeBtn=null;
     }
 
     final class Bridge {
         @JavascriptInterface public void onUid(String found){
             if(!validUid(found))return;
             a.runOnUiThread(()->{
-                if(view==null||a.xhsFocus!=XhsFocus.this||a.isDestroyed())return;
+                if(view==null||a.xhsFocus!=XhsFocus.this||a.isDestroyed()||rawMode)return;
                 String prev=uid();
                 a.prefs.edit().putString(PREF_UID,found).apply();
-                unlocked=false;updateHeader();
+                updateHeader();
                 if(!found.equals(prev)||!allowedUrl(view.getUrl(),found,false)){
                     view.loadUrl(favUrl(found));
                     a.note("已识别账号并进入专注收藏模式");
@@ -258,13 +288,13 @@ final class XhsFocus {
             });
         }
         @JavascriptInterface public void blocked(String msg){
-            a.runOnUiThread(()->{if(a.xhsFocus==XhsFocus.this&&!a.isDestroyed())toastBlocked(msg);});
+            a.runOnUiThread(()->{if(a.xhsFocus==XhsFocus.this&&!a.isDestroyed()&&!rawMode)toastBlocked(msg);});
         }
         @JavascriptInterface public void loginNeeded(){
             a.runOnUiThread(()->{
-                if(a.xhsFocus!=XhsFocus.this||a.isDestroyed())return;
-                unlocked=true;updateHeader();
-                toastBlocked("请先登录小红书，登录后自动进入专注收藏");
+                if(a.xhsFocus!=XhsFocus.this||a.isDestroyed()||rawMode)return;
+                updateHeader();
+                toastBlocked("请先登录或完成验证，若页面卡住可点顶部「原网页」");
             });
         }
     }
