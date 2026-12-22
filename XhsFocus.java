@@ -18,7 +18,9 @@ final class XhsFocus {
     WebView view;
     TextView titleView,rawBtn,modeBtn;
     boolean rawMode;
+    boolean bootstrapping;
     long lastToast;
+    String lastAppliedUrl="";
     View customView;
     WebChromeClient.CustomViewCallback customCallback;
     FrameLayout videoOverlay;
@@ -75,6 +77,7 @@ final class XhsFocus {
     void open(){
         String savedUid=uid();
         rawMode=false;
+        bootstrapping=true;
         WebView v=view=a.makeWeb();
         WebSettings s=v.getSettings();
         // Desktop UA prevents mobile app-redirect walls; loadWithOverviewMode(false) keeps phone CSS width (~390px).
@@ -92,10 +95,8 @@ final class XhsFocus {
         top.addView(a.button("back","返回书架",()->{if(!a.saving)a.home();}));
         titleView=a.action(validUid(savedUid)?"小红书收藏":"小红书 · 请先登录",()->{
             if(a.saving)return;
-            String id=uid();
             if(rawMode)toggleRawMode(false);
-            else if(validUid(id))v.loadUrl(favUrl(id));
-            else v.loadUrl(HOME);
+            else goFav();
         });
         titleView.setTextSize(15);titleView.setSingleLine();titleView.setEllipsize(TextUtils.TruncateAt.END);
         a.stretch(top,titleView);
@@ -119,6 +120,13 @@ final class XhsFocus {
         v.setWebChromeClient(new WebChromeClient(){
             @Override public void onProgressChanged(WebView w,int n){
                 progress.setProgress(n);progress.setVisibility(n>=100?View.INVISIBLE:View.VISIBLE);
+                if(w==view&&!rawMode&&n>=40){
+                    String cur=w.getUrl();
+                    if(cur!=null&&!cur.equals(lastAppliedUrl)){
+                        lastAppliedUrl=cur;
+                        applyGuard();
+                    }
+                }
             }
             @Override public void onShowCustomView(View full,CustomViewCallback cb){
                 if(customView!=null){cb.onCustomViewHidden();return;}
@@ -138,6 +146,7 @@ final class XhsFocus {
                     // Swallow app-scheme redirects (xhsdiscover://, intent://, etc.)
                     return true;
                 }
+                if(bootstrapping&&isExploreHome(target))return false;
                 if(!allowedUrl(target,uid(),rawMode)){
                     toastBlocked("专注收藏模式：仅限浏览小红书收藏");
                     return true;
@@ -146,10 +155,12 @@ final class XhsFocus {
             }
             @Override public void onPageStarted(WebView w,String u,Bitmap icon){
                 if(w!=view)return;
-                if(!rawMode&&validUid(uid())&&!allowedUrl(u,uid(),false)){
+                lastAppliedUrl="";
+                if(!rawMode&&!(bootstrapping&&isExploreHome(u))&&validUid(uid())&&!allowedUrl(u,uid(),false)){
                     toastBlocked("专注收藏模式：已返回我的收藏");
                     w.stopLoading();
-                    w.loadUrl(favUrl(uid()));
+                    bootstrapping=true;
+                    w.loadUrl(HOME);
                     return;
                 }
                 a.sourceURL=u;
@@ -158,6 +169,7 @@ final class XhsFocus {
                 if(w!=view)return;
                 a.cookies.flush();
                 a.sourceURL=u;
+                lastAppliedUrl=u==null?"":u;
                 applyGuard();
             }
             @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e){
@@ -165,28 +177,55 @@ final class XhsFocus {
             }
         });
 
-        String startUrl=validUid(savedUid)?favUrl(savedUid):HOME;
-        a.sourceURL=startUrl;
-        v.loadUrl(startUrl);
+        // Always bootstrap through /explore and transition into profile->收藏 via SPA click
+        // to avoid Xiaohongshu's server-side "risk pass" WAF on cold direct /user/profile GETs.
+        a.sourceURL=HOME;
+        v.loadUrl(HOME);
         if(!validUid(savedUid))a.note("请先登录小红书，若卡住可点顶部「原网页」");
+    }
+
+    static boolean isExploreHome(String url){
+        if(url==null)return false;
+        try{
+            java.net.URI u=new java.net.URI(url);
+            String h=u.getHost()==null?"":u.getHost().toLowerCase(Locale.ROOT);
+            String p=u.getRawPath()==null?"":u.getRawPath().replaceFirst("/+$","");
+            return (h.equals("www.xiaohongshu.com")||h.equals("xiaohongshu.com"))&&(p.equals("/explore")||p.isEmpty());
+        }catch(Exception ignored){return false;}
+    }
+
+    void goFav(){
+        if(view==null)return;
+        rawMode=false;
+        view.getSettings().setLoadWithOverviewMode(false);
+        updateHeader();
+        view.evaluateJavascript("window.__leafXhsGoFav&&window.__leafXhsGoFav()",val->{
+            if(view==null||a.isDestroyed())return;
+            if(!"true".equals(val)){
+                bootstrapping=true;
+                view.loadUrl(HOME);
+            }
+        });
     }
 
     void toggleRawMode(boolean enable){
         if(view==null)return;
         rawMode=enable;
+        lastAppliedUrl="";
         view.getSettings().setLoadWithOverviewMode(rawMode);
         updateHeader();
         if(rawMode){
+            bootstrapping=false;
             a.note("已切换为原网页（关闭净化与拦截），登录或验证完成后点「专注」恢复");
             view.reload();
         }else{
             String id=uid();
             String cur=view.getUrl();
             if(validUid(id)&&allowedUrl(cur,id,false)&&cur!=null&&!cur.contains("/website-login")){
+                bootstrapping=false;
                 view.reload();
-            }else if(validUid(id)){
-                view.loadUrl(favUrl(id));
             }else{
+                bootstrapping=true;
                 view.loadUrl(HOME);
             }
         }
@@ -195,7 +234,7 @@ final class XhsFocus {
     void applyGuard(){
         if(rawMode||view==null||a.web!=view)return;
         try{
-            JSONObject cfg=new JSONObject().put("uid",uid()).put("unlocked",!validUid(uid()));
+            JSONObject cfg=new JSONObject().put("uid",uid()).put("unlocked",!validUid(uid())).put("bootstrap",bootstrapping);
             view.evaluateJavascript(a.asset("xhs_focus.js")+"\nwindow.__leafXhsApply("+cfg+");",null);
         }catch(Exception ignored){}
     }
@@ -220,15 +259,12 @@ final class XhsFocus {
             if(i==0){
                 toggleRawMode(!rawMode);
             }else if(i==1){
-                rawMode=false;view.getSettings().setLoadWithOverviewMode(false);updateHeader();
-                String id=uid();
-                if(validUid(id))view.loadUrl(favUrl(id));
-                else view.loadUrl(HOME);
+                goFav();
             }else if(i==2){
                 view.reload();
             }else if(i==3){
                 a.prefs.edit().remove(PREF_UID).apply();
-                rawMode=false;view.getSettings().setLoadWithOverviewMode(false);updateHeader();
+                rawMode=false;bootstrapping=true;view.getSettings().setLoadWithOverviewMode(false);updateHeader();
                 view.loadUrl(HOME);
                 a.note("已清除记录，进入个人页后将自动重新识别账号");
             }
@@ -279,12 +315,13 @@ final class XhsFocus {
                 String prev=uid();
                 a.prefs.edit().putString(PREF_UID,found).apply();
                 updateHeader();
-                if(!found.equals(prev)||!allowedUrl(view.getUrl(),found,false)){
-                    view.loadUrl(favUrl(found));
-                    a.note("已识别账号并进入专注收藏模式");
-                }else{
-                    applyGuard();
-                }
+                if(!found.equals(prev))a.note("已识别账号并进入专注收藏模式");
+                applyGuard();
+            });
+        }
+        @JavascriptInterface public void onInFav(){
+            a.runOnUiThread(()->{
+                if(a.xhsFocus==XhsFocus.this&&!a.isDestroyed())bootstrapping=false;
             });
         }
         @JavascriptInterface public void blocked(String msg){

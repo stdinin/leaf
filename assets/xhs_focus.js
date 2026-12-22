@@ -4,7 +4,7 @@
 // while hiding search/home/sidebar/bottom-nav/"猜你想搜" and blocking SPA navigation outside collections.
 const FAV_URL=uid=>'https://www.xiaohongshu.com/user/profile/'+uid+'?tab=fav&subTab=note'
 const STYLE_ID='leaf-xhs-focus-style'
-const STATE=window.__leafXhsState||(window.__leafXhsState={uid:'',unlocked:false,installed:false,lastBlock:0,lastLoginHint:0,redirecting:false})
+const STATE=window.__leafXhsState||(window.__leafXhsState={uid:'',unlocked:false,bootstrap:false,jumpedProfile:false,installed:false,lastBlock:0,lastLoginHint:0,redirecting:false})
 
 function ensureViewport(){
  let vp=document.querySelector('meta[name="viewport"]')
@@ -80,30 +80,65 @@ function focusActive(){
  return !STATE.unlocked&&!!STATE.uid&&!hasLoginOrCaptcha()
 }
 
+function findProfileLink(){
+ const links=document.querySelectorAll('.bottom-menu-ai a[href*="/user/profile/"],.side-bar a[href*="/user/profile/"],a[href*="/user/profile/"]')
+ for(const a of links){
+  const href=a.getAttribute('href')||''
+  if(STATE.uid&&href.includes('/user/profile/'+STATE.uid))return a
+ }
+ for(const a of document.querySelectorAll('.bottom-menu-ai a[href*="/user/profile/"],.side-bar a[href*="/user/profile/"]')){
+  if(/\/user\/profile\/[0-9a-fA-F]{16,32}(?:[/?#]|$)/.test(a.getAttribute('href')||''))return a
+ }
+ return null
+}
+
+function isExplorePath(){
+ const p=location.pathname.replace(/\/+$/,'')
+ return p===''||p==='/explore'
+}
+
 function syncCss(){
  const active=focusActive()
+ const veil=active&&isExplorePath()
  let style=document.getElementById(STYLE_ID)
  if(!active){
   if(style)style.remove()
   return
  }
+ const css=[
+  '.header-dual,.header-container,.side-bar,.bottom-menu-ai,.floating-btn-sets,',
+  '[class*="open-app"],[class*="OpenApp"],.download-app{display:none!important}',
+  '.main-container{padding-top:0!important;padding-bottom:14px!important}',
+  '#userPageContainer .user,.user-page-sticky,.xhs-user-page-primary-tabs{display:none!important;height:0!important}',
+  '#userPageContainer .feeds-tab-container{margin-top:0!important;padding-top:4px!important}',
+  '#noteContainer .follow-button,#noteContainer .note-detail-follow-btn,',
+  '.note-detail-mask .tooltip-wrapper,.leaf-xhs-hide{display:none!important}',
+  'section.note-item .footer a[href*="/user/profile/"]:not(.cover):not(.title),',
+  '#noteContainer .author a[href*="/user/profile/"],',
+  '.comments-el a[href*="/user/profile/"]{pointer-events:none!important}',
+  veil?'#exploreFeeds,.feeds-page,.channel-container,.main-container{opacity:0!important;pointer-events:none!important}':''
+ ].join('\n')
  if(!style){
   style=document.createElement('style')
   style.id=STYLE_ID
-  style.textContent=[
-   '.header-dual,.header-container,.side-bar,.bottom-menu-ai,.floating-btn-sets,',
-   '[class*="open-app"],[class*="OpenApp"],.download-app{display:none!important}',
-   '.main-container{padding-top:0!important;padding-bottom:14px!important}',
-   '#userPageContainer .user,.user-page-sticky,.xhs-user-page-primary-tabs{display:none!important;height:0!important}',
-   '#userPageContainer .feeds-tab-container{margin-top:0!important;padding-top:4px!important}',
-   '#noteContainer .follow-button,#noteContainer .note-detail-follow-btn,',
-   '.note-detail-mask .tooltip-wrapper,.leaf-xhs-hide{display:none!important}',
-   'section.note-item .footer a[href*="/user/profile/"]:not(.cover):not(.title),',
-   '#noteContainer .author a[href*="/user/profile/"],',
-   '.comments-el a[href*="/user/profile/"]{pointer-events:none!important}'
-  ].join('\n')
   ;(document.head||document.documentElement).appendChild(style)
  }
+ if(style.textContent!==css)style.textContent=css
+}
+
+function clickFavTab(){
+ const tabs=document.querySelectorAll('.xhs-user-page-primary-tabs .reds-tab-item')
+ for(const tab of tabs){
+  const label=(tab.textContent||'').trim()
+  if(label.includes('收藏')){
+   tab.classList.add('leaf-keep-tab')
+   if(!tab.classList.contains('active')){
+    tab.click()
+   }
+   return true
+  }
+ }
+ return false
 }
 
 function cleanDom(){
@@ -112,6 +147,7 @@ function cleanDom(){
   const found=detectOwnUid()
   if(found){
    STATE.uid=found
+   STATE.unlocked=false
    if(window.LeafXhs&&window.LeafXhs.onUid)window.LeafXhs.onUid(found)
   }
  }
@@ -125,16 +161,23 @@ function cleanDom(){
  syncCss()
  if(!focusActive())return
 
- // Tag and enforce the 收藏 primary tab
- const tabs=document.querySelectorAll('.xhs-user-page-primary-tabs .reds-tab-item')
- for(const tab of tabs){
-  const label=(tab.textContent||'').trim()
-  if(label.includes('收藏')){
-   tab.classList.add('leaf-keep-tab')
-   if(!tab.classList.contains('active')&&location.pathname.replace(/\/+$/,'')==='/user/profile/'+STATE.uid){
-    tab.click()
-   }
+ // SPA bootstrap from /explore -> click own profile link (avoids cold SSR "risk pass" WAF)
+ if(isExplorePath()){
+  const profLink=findProfileLink()
+  if(profLink&&!STATE.jumpedProfile){
+   STATE.jumpedProfile=true
+   profLink.removeAttribute('target')
+   profLink.click()
+   setTimeout(()=>{STATE.jumpedProfile=false},2500)
   }
+  return
+ }
+
+ const path=location.pathname.replace(/\/+$/,'')
+ if(path==='/user/profile/'+STATE.uid){
+  STATE.bootstrap=false
+  if(window.LeafXhs&&window.LeafXhs.onInFav)window.LeafXhs.onInFav()
+  clickFavTab()
  }
 
  // Hide "猜你想搜" search chips inside note modal without touching #detail-desc or .comments-el
@@ -151,11 +194,13 @@ function cleanDom(){
   if(/^(关注|已关注|\+\s*关注)$/.test((btn.textContent||'').trim()))btn.classList.add('leaf-xhs-hide')
  }
 
- // Enforce current URL inside allowlist
+ // Enforce current URL inside allowlist (prefer SPA jump back to profile instead of cold reload)
  if(!isAllowedUrl(location.href,STATE.uid)&&!STATE.redirecting){
   STATE.redirecting=true
   notifyBlocked()
-  location.replace(FAV_URL(STATE.uid))
+  const profLink=findProfileLink()
+  if(profLink){profLink.click()}
+  else{location.replace('https://www.xiaohongshu.com/explore')}
   setTimeout(()=>{STATE.redirecting=false},1500)
  }
 }
@@ -220,9 +265,28 @@ window.__leafXhsBack=function(){
  }
  return false
 }
+window.__leafXhsGoFav=function(){
+ if(hasLoginOrCaptcha())return false
+ const close=document.querySelector('.note-detail-mask .close-box,#noteContainer .close-box')
+ if(close&&visible(close))close.click()
+ const p=location.pathname.replace(/\/+$/,'')
+ if(STATE.uid&&p==='/user/profile/'+STATE.uid){
+  return clickFavTab()
+ }
+ const profLink=findProfileLink()
+ if(profLink){
+  STATE.jumpedProfile=true
+  profLink.removeAttribute('target')
+  profLink.click()
+  setTimeout(()=>{STATE.jumpedProfile=false},2000)
+  return true
+ }
+ return false
+}
 window.__leafXhsApply=function(cfg){
  if(cfg&&typeof cfg.uid==='string')STATE.uid=cfg.uid
  if(cfg&&typeof cfg.unlocked==='boolean')STATE.unlocked=cfg.unlocked
+ if(cfg&&typeof cfg.bootstrap==='boolean')STATE.bootstrap=cfg.bootstrap
  STATE.redirecting=false
  installGuards()
  cleanDom()

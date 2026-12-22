@@ -1,3 +1,8 @@
+# 0.10.9 根治小红书冷启动直达收藏触发 `risk pass` 风控的问题
+
+- `XhsFocus.java` 与 `assets/xhs_focus.js`：实机排查确认小红书服务端会用 `risk pass` 拦截冷启动直接 `GET /user/profile/<uid>?tab=fav`，而经 `/explore` 通过页内 Vue Router 点击个人主页链接再切「收藏」完全无风控。现改为先静默加载 `/explore`（遮罩隐藏发现流），自动页内点击个人主页并切到「收藏」页签，彻底避免冷启动直达收藏触发 `risk pass`。
+- 验证：`python test_xhs_focus.py`、`test_bili_focus.py`、`test_x_focus.py` 全部通过，小米 13（`cbc817d3`）真机实测打开「小红书收藏」直达 1227 篇收藏且零 `risk pass`。
+
 # 0.10.8 全平台专注入口新增一键「原网页 / 专注」切换与小红书风控页放行
 
 - `XhsFocus.java`、`BiliFocus.java`、`XFocus.java`：在顶栏与「选项」菜单统一新增一键「原网页 / 专注」切换。开启「原网页」时彻底关闭 `*_focus.js` 净化与拦截、放行全部 HTTPS 跳转（仍拦截 `xhsdiscover://` / `bilibili://` / `twitter://` 等 App 唤起）、切为 `loadWithOverviewMode(true)` 并重载当前页，遇登录、风控或验证卡住可一键脱困；完成后点「专注」自动恢复手机宽专注模式。
