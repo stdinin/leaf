@@ -162,7 +162,7 @@ const candidates=[...main.querySelectorAll('a[href]')].filter(a=>visible(a)&&!a.
 for(const a of candidates){
  let url=link(a)
  if(!url)continue
- const card=a.closest('.CollectionItem,.List-item,.ContentItem,.CollectionList-item,.AnswerItem,.ArticleItem,.PinItem,[data-zop],article')
+ const card=a.closest('.CollectionDetailPageItem,.CollectionItem,.List-item,.ContentItem,.CollectionList-item,.AnswerItem,.ArticleItem,.PinItem,[data-zop],article')
  if(!card&&!a.closest('h1,h2,h3,.List,.Collections,.CollectionList,[class*="Collection"],[class*="Favlist"],[class*="FavList"],li,[role=listitem]')&&!(index&&a.closest('main')))continue
  if(!index&&/^https:\/\/www.zhihu.com\/question\/\d+$/.test(url)&&card){
    const detail=[...card.querySelectorAll('a[href],meta[itemprop=url]')].filter(el=>!el.closest('.RichText,blockquote,.Comments-container')).map(el=>link({href:el.href||el.content})).find(s=>s&&s.startsWith(url+'/answer/'))
@@ -175,9 +175,14 @@ for(const a of candidates){
  }
  const title=(text(a)||text(card&&card.querySelector('h2,h3'))||a.title||'').replace(/\s+/g,' ').slice(0,160)
  if(index){
-   if(!items.get(url))items.set(url,title)
+   if(!items.get(url)){
+     const box=a.closest('.SelfCollectionItem,.CollectionItem,.List-item,.Card,li,[role=listitem]')||card
+     const upd=box&&text(box).match(/(\d{4}[-./年]\d{1,2}[-./月]\d{1,2}日?)\s*更新/)
+     const fDate=upd?collectionDate(upd[1]+' 23:59:00')[0]:0
+     items.set(url,[title,fDate])
+   }
  }else{
-   const container=a.closest('.CollectionItem,.CollectionList-item,.List-item,li,[role=listitem]')||card
+   const container=a.closest('.CollectionDetailPageItem,.CollectionItem,.CollectionList-item,.List-item,li,[role=listitem]')||card
    const domDate=storedDate(container)
    const initDate=initialDate(url)
    const date=initDate[0]>domDate[0]||(initDate[0]>0&&initDate[0]===domDate[0]&&domDate[1]&&!initDate[1])?initDate:domDate
@@ -202,5 +207,5 @@ if(mode==='next'){
 }
 if(mode==='scroll'){scrollTo(0,document.documentElement.scrollHeight);return true}
 const empty=!items.size&&/暂无收藏|还没有收藏|还没有创建|暂无内容|空空如也|暂无数据|尚未收藏|收藏夹为空|没有任何内容/.test(body)
-return {index,folder:folder&&folder[1],empty,next:!!next,rows:[...items].map(([url,value])=>index?[url,value]:value[1]?[url,...value]:[url,value[0]]),title:text(main.querySelector('h1,.CollectionDetailPageHeader-title,.CollectionHeader-title'))}
+return {index,folder:folder&&folder[1],empty,next:!!next,rows:[...items].map(([url,value])=>index?(value[1]?[url,value[0],value[1]]:[url,value[0]]):value[1]?[url,...value]:[url,value[0]]),title:text(main.querySelector('h1,.CollectionDetailPageHeader-title,.CollectionHeader-title'))}
 })()

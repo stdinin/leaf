@@ -48,6 +48,7 @@ final class Zhihu {
     final LinkedHashMap<String,String> fresh=new LinkedHashMap<>();
     final Set<String> known=new HashSet<>(),visited=new HashSet<>(),pages=new HashSet<>();
     final Map<String,String> names=new HashMap<>();
+    final Map<String,Long> folderDates=new HashMap<>();
     final Map<String,List<String>> catalogArticles=new HashMap<>();
     final List<String> folderOrder=new ArrayList<>();
     final Set<String> folderOrderSeen=new HashSet<>();
@@ -377,7 +378,7 @@ final class Zhihu {
         if(rows.length()==0){nextFolder();return;}
         String signature=rows.toString();
         if(!previous.isEmpty()&&signature.equals(previous)){
-            if(++round<7)poll();else finish("翻页未完成，已保留进度");return;
+            if(++round<14)poll();else finish("翻页未完成，已保留进度");return;
         }
         if(!signature.equals(fingerprint)){
             if(++phase>30){finish("列表持续变化，已保留进度");return;}
@@ -397,6 +398,7 @@ final class Zhihu {
             if(index){
                 if(link.matches("https://www\\.zhihu\\.com/collection/[0-9]+")&&visited.add(link)){
                     folders.add(link);names.put(link,row.optString(1));
+                    long updated=row.optLong(2);if(updated>0)folderDates.put(link,updated);
                 }
             }else{
                 String url=canonical(link);if(url==null)continue;
@@ -460,7 +462,10 @@ final class Zhihu {
                 }
             }
         }
-        Map<String,Long> resolved=ShelfMerge.computeOrderAnchors(folderOrder,exact,approx,System.currentTimeMillis());
+        long now=System.currentTimeMillis();
+        long updated=folderDates.getOrDefault(page,0L);
+        long base=updated>0?Math.min(now,updated):now;
+        Map<String,Long> resolved=ShelfMerge.computeOrderAnchors(folderOrder,exact,approx,base);
         if(!resolved.isEmpty()){
             SharedPreferences.Editor editor=a.prefs.edit();
             for(Map.Entry<String,Long> entry:resolved.entrySet()){
@@ -574,6 +579,7 @@ final class Zhihu {
     }
     void finish(String why){
         if(!live())return;
+        if(!detail&&!folderOrder.isEmpty())applyFolderOrder();
         if(why.isEmpty()&&!repairOnly)a.prefs.edit().remove("zhBlockedPage").remove("zhRetryAfter").apply();
         else if(why.contains("登录")||why.contains("验证"))a.prefs.edit().putString("zhBlockedPage",page).apply();
         close();a.sync=null;

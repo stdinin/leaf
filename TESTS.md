@@ -1,3 +1,8 @@
+# 0.9.1 知乎多收藏夹更新时间锚点与小米 13 实机全量校准
+
+- `assets/zhihu.js` 与 `Zhihu.java`：在收藏夹列表页解析各收藏夹卡片的 `YYYY-MM-DD 更新` 日期作为对应收藏夹的顺序锚点基准时间（避免较旧的收藏夹盖过最新更新的主收藏夹），补充知乎真实 DOM `.CollectionDetailPageItem` 选择器，并将长收藏夹翻页等待容忍度提升至约 6.7s，且在 `finish()` 中兜底落盘已扫顺序。
+- 验证：`python test_zhihu.py`、`bash check_merge.sh` 全通过；小米 13（`cbc817d3`）实机升级至 `0.9.1`（`versionCode=18`），15 秒内完成 4 个真实知乎收藏夹（`我的收藏` 29 页 + `推免` + `因吹斯汀` + `科研`，共跳过校准 598 条），实测 `#我的收藏` 顶部条目与知乎网页版收藏顺序逐条一致；「待读链接」一键清理 7 条已失效小红书条目成功，零崩溃。
+
 # 0.9.0 平台提取升级、知乎收藏保序、一键补图与原位重选区
 
 - JVM 与合并单测：`bash check_archive.sh`、`bash check_merge.sh`（新增 `collectApprox` 与精确收藏时间合并优先级、`ShelfMerge.computeOrderAnchors` 首次全扫/顶部新增/中间补导插值/底部追加/时钟回拨/窄区间钳制、`ShelfMerge.calibrateOrder` 有序清单校准测试）、`bash check_mandu.sh`、`tests/SearchAndExportTest.java` 全部通过。
