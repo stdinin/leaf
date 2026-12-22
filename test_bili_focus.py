@@ -81,8 +81,10 @@ body { margin: 0; }
 .playlist-container--left { width: 668px; }
 .playlist-container--right { width: 350px; margin-left: 30px; }
 #playerWrap, #bilibili-player, .bpx-player-container { width: 668px; height: 422px; }
+.bpx-player-container[data-screen="mini"] { position: fixed; right: 20px; bottom: 50px; width: 320px; height: 180px; z-index: 9999; }
 .bpx-player-sending-bar { width: 668px; height: 46px; display: flex; }
 .video-info-container { width: 668px; height: 104px; }
+.video-title, .video-title-href { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #playlistToolbar { width: 668px; height: 56px; display: flex; }
 .video-desc-container { width: 668px; }
 .video-tag-container { width: 668px; height: 42px; }
@@ -146,6 +148,7 @@ sr.innerHTML = `<div id="contents">
       <button id="shadow-expand" onclick="window.__shadowExpanded=true">展开回复</button>
     </div>
   </div>
+  <div id="sticky-composer" style="position:fixed;bottom:0;left:0;width:390px;height:68px;background:#fff">底部悬浮评论框</div>
 </div>`;
 </script>
 </body></html>"""
@@ -242,10 +245,20 @@ def main():
         qbox = page.locator("#wl-queue").bounding_box()
         assert qbox and qbox["x"] + qbox["width"] <= 391, qbox
 
-        # 4. Shadow DOM <bili-comments> kept visible, interactive, and links inside Shadow DOM blocked
+        # 4. Shadow DOM <bili-comments> kept visible, interactive, sticky bottom composer hidden, and links inside Shadow DOM blocked
         assert page.locator("#bili-comments").is_visible()
         shadow_style = page.evaluate("!!document.getElementById('bili-comments').shadowRoot.getElementById('leaf-bili-shadow-style')")
         assert shadow_style, "Shadow DOM style should be injected into <bili-comments>"
+        sticky_disp = page.evaluate("getComputedStyle(document.getElementById('bili-comments').shadowRoot.getElementById('sticky-composer')).display")
+        assert sticky_disp == "none", f"Bottom sticky comment composer must be hidden, got display={sticky_disp}"
+        # Floating mini-player (data-screen="mini") must stay docked (not position:fixed) while comments stay uncovered
+        page.evaluate("document.getElementById('bpx').setAttribute('data-screen','mini')")
+        mini_pos = page.evaluate("getComputedStyle(document.getElementById('bpx')).position")
+        assert mini_pos == "relative", f"Mini-player must not become fixed overlay, got position={mini_pos}"
+        page.evaluate("document.getElementById('bpx').setAttribute('data-screen','normal')")
+        # Long video title must wrap instead of clipping on 390px phone
+        title_ws = page.evaluate("getComputedStyle(document.getElementById('title-link')).whiteSpace")
+        assert title_ws == "normal", f"Video title must wrap, got white-space={title_ws}"
         page.evaluate("document.getElementById('bili-comments').shadowRoot.getElementById('shadow-expand').click()")
         assert page.evaluate("window.__shadowExpanded === true")
         cur_url = page.evaluate("location.href")
