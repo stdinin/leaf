@@ -1,3 +1,8 @@
+# 0.10.10 等 Vue 水合后再执行小红书页内跳转，彻底消除 `risk pass`
+
+- `XhsFocus.java` 与 `assets/xhs_focus.js`：移除 `onProgressChanged(n>=40)` 提前注入，改为等 `onPageFinished`、`document.readyState === 'complete'` 且页面卡片水合 500ms 后，在保留导航节点布局的透明遮罩下再触发页内 Vue Router 点击进个人主页并自动切「收藏」，避免未水合时误发硬 HTTP GET 触发小红书 `risk pass`。
+- 验证：`python test_xhs_focus.py`、`test_bili_focus.py`、`test_x_focus.py` 全部通过，小米 13（`cbc817d3`）真机打开「小红书收藏」直达 1227 篇收藏且无 `risk pass`。
+
 # 0.10.9 根治小红书冷启动直达收藏触发 `risk pass` 风控的问题
 
 - `XhsFocus.java` 与 `assets/xhs_focus.js`：实机排查确认小红书服务端会用 `risk pass` 拦截冷启动直接 `GET /user/profile/<uid>?tab=fav`，而经 `/explore` 通过页内 Vue Router 点击个人主页链接再切「收藏」完全无风控。现改为先静默加载 `/explore`（遮罩隐藏发现流），自动页内点击个人主页并切到「收藏」页签，彻底避免冷启动直达收藏触发 `risk pass`。

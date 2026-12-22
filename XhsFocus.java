@@ -120,13 +120,6 @@ final class XhsFocus {
         v.setWebChromeClient(new WebChromeClient(){
             @Override public void onProgressChanged(WebView w,int n){
                 progress.setProgress(n);progress.setVisibility(n>=100?View.INVISIBLE:View.VISIBLE);
-                if(w==view&&!rawMode&&n>=40){
-                    String cur=w.getUrl();
-                    if(cur!=null&&!cur.equals(lastAppliedUrl)){
-                        lastAppliedUrl=cur;
-                        applyGuard();
-                    }
-                }
             }
             @Override public void onShowCustomView(View full,CustomViewCallback cb){
                 if(customView!=null){cb.onCustomViewHidden();return;}

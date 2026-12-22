@@ -105,7 +105,10 @@ function syncCss(){
   if(style)style.remove()
   return
  }
- const css=[
+ const css=veil?[
+  // During /explore SPA bootstrap, keep nav links mounted (opacity:0, not display:none) so Vue Router click works cleanly
+  '#global,.header-dual,.header-container,.side-bar,.bottom-menu-ai,.floating-btn-sets,.main-container{opacity:0!important;pointer-events:none!important}'
+ ].join('\n'):[
   '.header-dual,.header-container,.side-bar,.bottom-menu-ai,.floating-btn-sets,',
   '[class*="open-app"],[class*="OpenApp"],.download-app{display:none!important}',
   '.main-container{padding-top:0!important;padding-bottom:14px!important}',
@@ -115,8 +118,7 @@ function syncCss(){
   '.note-detail-mask .tooltip-wrapper,.leaf-xhs-hide{display:none!important}',
   'section.note-item .footer a[href*="/user/profile/"]:not(.cover):not(.title),',
   '#noteContainer .author a[href*="/user/profile/"],',
-  '.comments-el a[href*="/user/profile/"]{pointer-events:none!important}',
-  veil?'#exploreFeeds,.feeds-page,.channel-container,.main-container{opacity:0!important;pointer-events:none!important}':''
+  '.comments-el a[href*="/user/profile/"]{pointer-events:none!important}'
  ].join('\n')
  if(!style){
   style=document.createElement('style')
@@ -161,14 +163,21 @@ function cleanDom(){
  syncCss()
  if(!focusActive())return
 
- // SPA bootstrap from /explore -> click own profile link (avoids cold SSR "risk pass" WAF)
+ // SPA bootstrap from /explore -> wait for Vue hydration before clicking own profile link (avoids SSR "risk pass" WAF)
  if(isExplorePath()){
   const profLink=findProfileLink()
-  if(profLink&&!STATE.jumpedProfile){
+  const hydrated=document.readyState==='complete'&&!!document.querySelector('section.note-item')
+  if(profLink&&hydrated&&!STATE.jumpedProfile){
    STATE.jumpedProfile=true
-   profLink.removeAttribute('target')
-   profLink.click()
-   setTimeout(()=>{STATE.jumpedProfile=false},2500)
+   setTimeout(()=>{
+    if(!focusActive()||!isExplorePath()){STATE.jumpedProfile=false;return}
+    const link=findProfileLink()
+    if(link){
+     link.removeAttribute('target')
+     link.click()
+    }
+    setTimeout(()=>{STATE.jumpedProfile=false},3000)
+   },500)
   }
   return
  }
