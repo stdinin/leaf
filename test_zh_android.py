@@ -2,7 +2,7 @@
 from pathlib import Path
 import shutil,subprocess
 p=Path('qa5');p.mkdir(exist_ok=True)
-for src in ('Archive.java','ManduMarks.java','ManduImport.java','LanBlocks.java','LanSync.java','LanLobby.java','LanIdentity.java','ShelfMerge.java','Search.java','ShelfIndex.java','MarkdownExport.java','AndroidManifest.xml','build.sh','res','assets','Main.java','PendingImport.java','Zhihu.java','XhsFocus.java'):
+for src in ('Archive.java','ManduMarks.java','ManduImport.java','LanBlocks.java','LanSync.java','LanLobby.java','LanIdentity.java','ShelfMerge.java','Search.java','ShelfIndex.java','MarkdownExport.java','AndroidManifest.xml','build.sh','res','assets','Main.java','PendingImport.java','Zhihu.java','XhsFocus.java','BiliFocus.java'):
  if Path(src).is_dir():shutil.copytree(src,p/src,dirs_exist_ok=True)
  else:shutil.copy(src,p/src)
 m=p/'AndroidManifest.xml'

@@ -1,3 +1,9 @@
+# 0.10.2 B站稍后再看专注模式与手机端自适应重排
+
+- 新增 `BiliFocus.java`、`assets/bili_focus.js` 与 `test_bili_focus.py`，在侧栏与底部加号面板新增「B站稍后再看」入口，支持横屏全屏视频播放与智能分级返回（全屏 → 稍后再看列表 → 书架），并顺手修复 `Main.repaint()` 定时切换主题时遇到进度条子视图可能触发 `ClassCastException` 的隐患。
+- Playwright 390×844 回归（`python test_bili_focus.py`）：覆盖 `/watchlater/list` 与 `/list/watchlater/` 破除 1060px/1080px 溢出（`scrollWidth <= innerWidth`）、双列网格重排、播放器置顶、隐藏顶栏/页脚/推荐/标签/关注、保留开放 Shadow DOM 评论区（`<bili-comments>`）并经 `composedPath()` 拦截评论内搜索与空间跳转、拦截 `/video/` / 首页 / 搜索 / 动态 / 直播 / `m.bilibili.com` / `bilibili://`、以及 `passport.bilibili.com` 登录页零干预。
+- JVM 原生路由白名单单测（`BiliFocus.allowedUrl` / `isPlayerUrl`）、`test_xhs_focus.py` 与核心回归套件全部通过。
+
 # 0.10.1 隐藏小红书多余的悬浮主标签栏
 
 - `assets/xhs_focus.js`：隐藏整条 `.user-page-sticky` / `.xhs-user-page-primary-tabs`（避免官方 sticky 脚本在隐藏顶栏后把「收藏」悬浮在页面中间），并让 `.feeds-tab-container` 顶齐展示「笔记 / 专辑 / 文件」子栏与双列收藏卡片。

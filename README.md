@@ -1,8 +1,8 @@
-# 拾页 0.10.1 · 离线阅读和标注
+# 拾页 0.10.2 · 离线阅读和标注
 
-支持 Android 8.0 及以上。新版原包名为 studio.leaf.reader，版本号为 20。
+支持 Android 8.0 及以上。新版原包名为 studio.leaf.reader，版本号为 21。
 
-本次交付的拾页预览包名为 studio.leaf.reader.preview，可覆盖 0.7.0 至 0.10.0 预览版。将 LEAF_KEYSTORE 指向单独保存的预览版 .p12 文件，用 bash build.sh preview 签名并核对指纹。密钥与口令请单独保管。
+本次交付的拾页预览包名为 studio.leaf.reader.preview，可覆盖 0.7.0 至 0.10.1 预览版。将 LEAF_KEYSTORE 指向单独保存的预览版 .p12 文件，用 bash build.sh preview 签名并核对指纹。密钥与口令请单独保管。
 
 ## 安装与签名
 
@@ -12,8 +12,8 @@
 - 已对齐的未签名 APK 保持原包名。使用原密钥库可以直接签署它，再核对证书指纹。
 
   ```bash
-  apksigner sign --ks leaf.jks --ks-key-alias leaf --out Leaf-0.10.1.apk Leaf-0.10.1-unsigned.apk
-  apksigner verify --print-certs Leaf-0.10.1.apk
+  apksigner sign --ks leaf.jks --ks-key-alias leaf --out Leaf-0.10.2.apk Leaf-0.10.2-unsigned.apk
+  apksigner verify --print-certs Leaf-0.10.2.apk
   ```
 - 「拾页预览」是可与旧版并存的独立试用包。保留旧版，打开「菜单 → 备份与导出 → 完整备份到 ZIP」，再在预览中选择「从拾页备份恢复」。书架文章、离线图片、标注、收藏和阅读进度可随备份迁移。待导入链接、回收站和网页登录留在旧版。
 
@@ -84,6 +84,13 @@
 - **桌面 UA + 手机视口宽**：默认以桌面版 User-Agent 加载电脑版小红书网页（不触发「仅支持在小红书 APP 内查看」且彻底拦截 `xhsdiscover://`、`intent://` 等 App 唤起协议），同时保持手机宽度视口（约 390px），直接呈现干净的双列瀑布流与单列竖排笔记详情。
 - **只能看收藏（保留评论区）**：首次登录小红书后自动识别并记住你的主页 ID，直达 `?tab=fav&subTab=note`（支持切换收藏下的「笔记 / 专辑 / 文件」）。通过原生 URL 白名单 + 前端 SPA `pushState` / 点击双层拦截，隐藏顶部搜索/Logo/侧栏/底栏导航、其他个人标签页、正文下方「猜你想搜」与关注按钮，拦截进入发现首页、搜索结果和他人主页；单篇笔记完整保留图集/视频（支持全屏播放）、正文与**全部评论区**，系统返回键优先关闭笔记弹窗再退出。
 - **随时一键剪藏**：浏览收藏时点顶栏「保存」即可将值得做笔记的单篇小红书内容直接离线保存到拾页书架；登录失效或换号时可在「选项 → 登录 / 切换账号」临时解锁完成登录。
+
+## B站稍后再看专注模式
+
+侧栏「B站稍后再看」或右下角加号面板「B站稍后再看」提供「仅看 B 站稍后再看、桌面网页手机端自适应重排、防跳转防沉迷」的在线观看入口（`BiliFocus.java` + `assets/bili_focus.js`）：
+
+- **桌面网页零横向溢出重排**：以桌面 UA 加载 `www.bilibili.com/watchlater/list` 与 `/list/watchlater/`（避免 `m.bilibili.com` 强制唤起 B 站 App，同时原生拦截 `bilibili://`、`intent://`），并自动破除 B 站桌面端 1060px / 1080px 固定宽与两栏溢出——列表页重排为手机双列卡片与自动换行的筛选/搜索/播放操作栏，播放页将 16:9 播放器置顶铺满手机宽度，下方依次展示标题、互动栏、简介、完整 Shadow DOM 评论区（`<bili-comments>`）与稍后再看队列，点击播放器全屏自动切横屏沉浸播放。
+- **双层防沉迷围栏与无感登录**：隐藏顶部导航、页脚、侧边推荐视频、标签搜索、关注按钮与浮层广告，通过原生 URL 白名单 + 前端 `composedPath` 点击 / `window.open` / SPA `pushState` 拦截阻止进入 B 站首页、搜索、动态、直播、他人空间与普通 `/video/BV...` 推荐页；未登录时自动放行并完整保留 `passport.bilibili.com` 登录与极验验证页面，登录后自动回到稍后再看。返回键先退全屏、再从播放页回到稍后再看列表、最后回拾页书架。
 
 ## 沉浸阅读
 
