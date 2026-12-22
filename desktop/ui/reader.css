@@ -1,0 +1,18 @@
+html{font:19px/1.92 "Song",serif;color:#232321;background:#fff;scrollbar-width:thin}
+body{max-width:var(--tablet-width,696px);padding:48px var(--gap,48px) 16vh;margin:auto;overflow-wrap:anywhere}
+html.night{color:#e5e3dd;background:#1e1e1d}
+#headline{font:650 1.55rem/1.5 "Microsoft YaHei UI",sans-serif;letter-spacing:.02em;margin:0 0 12px}
+#info{font:14px/1.8 system-ui;color:#878781;margin-bottom:38px}
+h1,h2,h3,h4,h5,h6{line-height:1.55;margin:1.7em 0 .75em;scroll-margin:32px}
+h1,h2{font-size:1.25em}h3,h4,h5,h6{font-size:1.1em}
+p{margin:1.12em 0}blockquote{padding:3px 18px;border-left:3px solid #df8e4a;margin:1.4em 0;background:#8881}
+img{display:block;max-width:100%;height:auto;margin:22px auto;cursor:zoom-in}
+figure{margin:0}figcaption{font-size:.82em;text-align:center;opacity:.75}
+pre,code{font-family:Consolas,monospace;background:#8881;font-size:.9em}
+pre,table,.formula,mjx-container[display=true]{display:block;overflow:auto;padding:14px}
+pre{clear:both;line-height:1.6}pre code{background:none}table{border-collapse:collapse}
+th,td{border:1px solid #8886;padding:6px 12px;min-width:3em}
+mark{color:inherit;cursor:pointer}sup[data-note],a{color:#b45f23;cursor:pointer}.night a{color:#ffb97a}
+.focusRef{background:#ffd67870}.leaf-tool{float:right;padding:8px;border:0;color:inherit;opacity:.7;background:transparent;cursor:pointer}
+::selection{background:#f6ab584d}
+@font-face{font-family:Song;src:local("Source Han Serif SC"),local("Noto Serif CJK SC"),local("SimSun")}

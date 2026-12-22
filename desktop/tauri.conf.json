@@ -1,0 +1,30 @@
+{
+  "productName": "Leaf Desktop",
+  "version": "0.1.0",
+  "identifier": "studio.leaf.reader.desktop",
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "拾页 · Leaf",
+        "width": 1240,
+        "height": 824,
+        "minWidth": 860,
+        "minHeight": 570,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self'; connect-src 'self' ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "icons/icon.ico"
+    ]
+  }
+}

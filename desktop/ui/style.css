@@ -1,0 +1,61 @@
+*{box-sizing:border-box}
+:root{color-scheme:light;--paper:#fff;--side:#f7f7f5;--fg:#22221f;--sub:#72736e;--line:#18181716;--hover:#1515120b;--accent:#b84a09;--tint:#fce9db}
+:root.dark{color-scheme:dark;--paper:#1e1e1d;--side:#181817;--fg:#eeeae5;--sub:#a7a6a1;--line:#ffffff19;--hover:#ffffff10;--accent:#ffab70;--tint:#483123}
+[hidden]{display:none!important}
+body{margin:0;display:flex;height:100vh;background:var(--paper);color:var(--fg);font:14px/1.5 "Segoe UI","Microsoft YaHei UI",sans-serif;overflow:hidden}
+button,input,textarea{font:inherit;color:inherit;border:0;background:none}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 10px;border-radius:8px;cursor:pointer;white-space:nowrap}
+button:hover{background:var(--hover)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent)}
+button.primary{background:var(--fg);color:var(--paper);padding:11px 18px}
+button.primary:hover{opacity:.85}
+button[aria-pressed=true]{color:var(--accent);background:var(--tint)}
+button[aria-pressed=true] svg.icon-star{fill:currentColor}
+svg{display:block;width:18px;height:18px;flex-shrink:0}
+aside{width:clamp(290px,27vw,376px);display:flex;flex-direction:column;border-right:1px solid var(--line);background:var(--side);flex-shrink:0}
+.focus aside{display:none}
+main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+header,footer,#actions,.row,.search,nav{display:flex;align-items:center;gap:6px}
+header{height:64px;padding:0 18px;flex-shrink:0}
+main header{border-bottom:1px solid var(--line);gap:2px}
+#actions{flex:1;gap:2px}
+header b{font-size:18px;letter-spacing:2px}
+.logo{width:29px;height:29px;margin-right:5px}
+.muted,.search,footer,nav,.meta,.desc{color:var(--sub);font-size:13px}
+.push{margin-left:auto}
+.search{margin:4px 18px 12px;background:var(--hover);padding:8px 10px;border-radius:9px}
+.search input{min-width:0;flex:1;outline:none;color:var(--fg)}
+.search:focus-within{box-shadow:0 0 0 1px var(--accent)}
+kbd{font:11px system-ui;border:1px solid var(--line);border-radius:4px;padding:0 3px}
+nav{padding:0 16px 12px;gap:2px;border-bottom:1px solid var(--line)}
+nav button{flex:1;padding:6px 4px}
+nav .active{color:var(--fg);background:var(--hover);font-weight:600}
+#list{overflow:auto;flex:1;padding:10px;scrollbar-width:thin}
+.item{width:100%;text-align:left;display:block;white-space:normal;padding:15px 13px;overflow-wrap:anywhere}
+.item+.item{margin-top:2px}
+.item.active{background:var(--paper);box-shadow:inset 0 0 0 1px var(--line),0 2px 4px #00000005}
+.item strong,.desc{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.item strong{font-size:15px;line-height:1.55;font-weight:600}
+.desc{margin-top:5px}
+.meta{margin-top:9px;display:flex;justify-content:space-between;gap:6px;font-size:12px}
+.meta span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta span:last-child{flex-shrink:0}
+.active .meta span:last-child,.eyebrow{color:var(--accent)}
+footer{padding:8px 17px;border-top:1px solid var(--line)}
+#frame,iframe{flex:1;display:flex;border:0;min-height:0;width:100%}
+#welcome{position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);width:min(460px,85%)}
+.eyebrow{font-size:12px;font-weight:600;letter-spacing:3px}
+h1{font:600 34px "Songti SC",SimSun,serif;margin:15px 0}
+p{line-height:1.9;color:var(--sub)}
+#welcome p{font-size:15px;margin-bottom:26px}
+#sample{margin-left:8px}
+dialog{color:inherit;background:var(--paper);width:480px;border:1px solid var(--line);border-radius:16px;padding:26px;box-shadow:0 18px 60px #0002}
+dialog::backdrop{background:#17171755}
+h2{font-size:19px;margin:0 0 20px}
+.close{float:right;margin-top:-6px}
+dialog input,textarea{background:var(--side);padding:12px;border-radius:8px;width:100%;margin:10px 0 0;resize:vertical}
+dialog .row button:not(.primary){border:1px solid var(--line)}
+textarea{margin-bottom:14px;line-height:1.8}
+#status{position:fixed;z-index:10;left:50%;bottom:24px;transform:translateX(-50%);padding:12px 20px;border-radius:12px;background:var(--fg);color:var(--paper);max-width:75vw;overflow-wrap:anywhere}
+#list p{text-align:center;margin-top:70px}
+@media(max-width:980px){main header{padding:0 6px}main button{padding:7px}#progress{font-size:12px}}

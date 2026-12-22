@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>拾页 · Leaf</title><link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script></head>
+<body>
+<aside>
+  <header><svg class="logo" viewBox="0 0 96 96"><rect width="96" height="96" rx="22" fill="#ff8a36"/><path fill="white" d="M19,27Q33,24 45,32V72Q34,64 19,67Z M51,32Q64,24 77,27V67Q63,64 51,72Z"/><path fill="#ff8a36" d="M61,22H70V48L65.5,44L61,48Z"/></svg>
+  <b>拾页</b><span class="muted">Leaf</span><button id="add" class="push" title="添加文章 (Ctrl+N)" data-icon="plus"></button></header>
+  <label class="search"><span data-icon="search"></span><input id="search" type="search" placeholder="搜索文章和标注" aria-label="搜索文章和标注"><kbd>Ctrl K</kbd></label>
+  <nav id="filters"><button class="active" data-key="all">全部</button><button data-key="unread">待读</button><button data-key="star">收藏</button><button data-key="marks">有标注</button></nav>
+  <div id="list"></div>
+  <footer><span id="count"></span><button class="push" id="backup" title="导入或导出书架备份" data-icon="archive">备份</button></footer>
+</aside>
+<main>
+  <header>
+    <button id="collapse" data-icon="panel" title="切换书架 (Ctrl+B)"></button>
+    <div id="actions" hidden>
+      <button id="outline" data-icon="list">目录</button><button id="notes" data-icon="pen">标注</button>
+      <span id="progress" class="muted push"></span>
+      <button id="star" data-icon="star" title="收藏"></button><button id="done" data-icon="check" title="标为已读"></button>
+      <button id="export" data-icon="download" title="导出标注 Markdown"></button>
+      <button id="smaller" title="缩小字号">A−</button><button id="larger" title="增大字号">A+</button>
+    </div>
+    <button id="theme" class="push" title="切换日间和夜间模式" data-icon="moon"></button>
+  </header>
+  <section id="welcome">
+    <div class="eyebrow">LEAF &nbsp; / &nbsp; 拾页</div>
+    <h1>从书架开始阅读</h1>
+    <p>导入手机上的拾页备份，或添加一篇本地文稿。<br>文章和标注都保存在这台电脑上。</p>
+    <button class="primary" id="restore" data-icon="archive">导入拾页 ZIP</button>
+    <button id="sample">打开示例文章</button>
+  </section>
+  <div id="frame"></div>
+</main>
+<dialog id="addBox"><form method="dialog"><button class="close" title="关闭" data-icon="close"></button></form>
+  <h2>添加到书架</h2>
+  <div class="row"><button id="file" data-icon="file">导入 TXT / Markdown</button><button id="mandu">导入慢读标注</button></div>
+  <input id="picker" type="file" accept=".txt,.md,.markdown" hidden>
+  <input id="title" placeholder="标题（可选）" maxlength="300">
+  <textarea id="text" placeholder="粘贴正文，支持 Markdown" rows="9"></textarea>
+  <button id="create" class="primary">保存并阅读</button>
+</dialog>
+<dialog id="backupBox"><form method="dialog"><button class="close" title="关闭" data-icon="close"></button></form>
+  <h2>书架备份</h2><p>在手机端打开「备份与导出」，选择「完整备份到 ZIP」。</p>
+  <p>导入仅添加新文章，已有文章保留电脑端的标注和进度。同一编号的正文或元数据有冲突时，整批取消。</p>
+  <div class="row"><button id="import" class="primary">导入拾页 ZIP</button><button id="saveZip">导出完整 ZIP</button></div>
+</dialog>
+<div role="status" id="status" hidden></div>
+</body></html>
