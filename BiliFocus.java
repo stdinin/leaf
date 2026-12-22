@@ -75,19 +75,17 @@ final class BiliFocus {
         a.cookies.setAcceptThirdPartyCookies(v,true);
         v.addJavascriptInterface(new Bridge(),"LeafBili");
 
-        LinearLayout top=a.stack(true);a.pad(top,3,2);
+        LinearLayout top=a.stack(true);
         top.addView(a.button("back","返回书架",()->a.home()));
-        titleView=a.action("B站稍后再看",()->{
+        titleView=a.focusTitle(top,"B站稍后再看",()->{
             if(rawMode)toggleRawMode(false);
             else v.loadUrl(LIST_URL);
         });
-        titleView.setTextSize(15);titleView.setSingleLine();titleView.setEllipsize(TextUtils.TruncateAt.END);
-        a.stretch(top,titleView);
         rawBtn=a.action("原网页",()->toggleRawMode(!rawMode));
-        a.pad(rawBtn,4,8);rawBtn.setTextSize(13);
+        a.pad(rawBtn,4,8);rawBtn.setTextSize(13);rawBtn.setMinHeight(a.dp(40));
         top.addView(rawBtn);
         modeBtn=a.action("选项",this::showMenu);
-        a.pad(modeBtn,4,8);modeBtn.setTextSize(13);
+        a.pad(modeBtn,4,8);modeBtn.setTextSize(13);modeBtn.setMinHeight(a.dp(40));
         top.addView(modeBtn);
         a.screen.addView(top);
         ProgressBar progress=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);

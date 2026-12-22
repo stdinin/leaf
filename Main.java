@@ -78,10 +78,20 @@ public class Main extends Activity {
     BiliFocus biliFocus;
     XFocus xFocus;
     DyFocus dyFocus;
-    void openXhsFocus(){pauseSync();reset();xhsFocus=new XhsFocus(this);xhsFocus.open();}
-    void openBiliFocus(){pauseSync();reset();biliFocus=new BiliFocus(this);biliFocus.open();}
-    void openXFocus(){pauseSync();reset();xFocus=new XFocus(this);xFocus.open();}
-    void openDyFocus(){pauseSync();reset();dyFocus=new DyFocus(this);dyFocus.open();}
+    boolean inFocusPortal(){return xhsFocus!=null||biliFocus!=null||xFocus!=null||dyFocus!=null;}
+    boolean fullScreenMode(){return reading!=null||inFocusPortal();}
+    TextView focusTitle(LinearLayout top,String label,Runnable click){
+        pad(top,2,0);
+        TextView t=action(label,click);
+        t.setTextSize(14);t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        t.setPadding(dp(2),dp(8),dp(4),dp(8));t.setMinHeight(dp(40));
+        t.setSingleLine();t.setEllipsize(TextUtils.TruncateAt.END);
+        stretch(top,t);return t;
+    }
+    void openXhsFocus(){pauseSync();reset();xhsFocus=new XhsFocus(this);immersive(getWindow());screen.requestApplyInsets();xhsFocus.open();}
+    void openBiliFocus(){pauseSync();reset();biliFocus=new BiliFocus(this);immersive(getWindow());screen.requestApplyInsets();biliFocus.open();}
+    void openXFocus(){pauseSync();reset();xFocus=new XFocus(this);immersive(getWindow());screen.requestApplyInsets();xFocus.open();}
+    void openDyFocus(){pauseSync();reset();dyFocus=new DyFocus(this);immersive(getWindow());screen.requestApplyInsets();dyFocus.open();}
     void reset(){
         flush();
         if(xhsFocus!=null){xhsFocus.close();xhsFocus=null;}
@@ -115,7 +125,7 @@ public class Main extends Activity {
                 bottom=Math.max(bottom,insets.getSystemWindowInsetBottom());
             }
             if(android.os.Build.VERSION.SDK_INT<30)top=Math.max(top,insets.getSystemWindowInsetTop());
-            view.setPadding(left,reading==null?top:0,right,bottom);
+            view.setPadding(left,fullScreenMode()?0:top,right,bottom);
             return insets;
         });
         screen.requestApplyInsets();
@@ -180,7 +190,7 @@ public class Main extends Activity {
     }
     void immersive(Window w){
         if(w==null)return;
-        boolean readingNow=reading!=null;
+        boolean hideStatus=fullScreenMode();
         if(android.os.Build.VERSION.SDK_INT>=28&&w==getWindow()){
             WindowManager.LayoutParams lp=w.getAttributes();
             int mode=android.os.Build.VERSION.SDK_INT>=30?WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS:WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
@@ -194,7 +204,7 @@ public class Main extends Activity {
             if(ctl!=null){
                 ctl.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
                 ctl.hide(WindowInsets.Type.navigationBars());
-                if(readingNow)ctl.hide(WindowInsets.Type.statusBars());
+                if(hideStatus)ctl.hide(WindowInsets.Type.statusBars());
                 else ctl.show(WindowInsets.Type.statusBars());
                 int light=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
                 ctl.setSystemBarsAppearance(dark?0:light,light);
@@ -202,7 +212,7 @@ public class Main extends Activity {
         }else{
             w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 |View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                |(readingNow?View.SYSTEM_UI_FLAG_FULLSCREEN:0)|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                |(hideStatus?View.SYSTEM_UI_FLAG_FULLSCREEN:0)|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 |View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));
         }
     }

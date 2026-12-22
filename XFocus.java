@@ -95,26 +95,25 @@ final class XFocus {
         a.cookies.setAcceptThirdPartyCookies(v,true);
         v.addJavascriptInterface(new Bridge(),"LeafX");
 
-        LinearLayout top=a.stack(true);a.pad(top,3,2);
+        LinearLayout top=a.stack(true);
         top.addView(a.button("back","返回书架",()->{if(!a.saving)a.home();}));
-        titleView=a.action("推特点赞",()->{
+        titleView=a.focusTitle(top,"推特点赞",()->{
             if(a.saving)return;
             if(rawMode)toggleRawMode(false);
             else v.loadUrl(LIKES_URL);
         });
-        titleView.setTextSize(15);titleView.setSingleLine();titleView.setEllipsize(TextUtils.TruncateAt.END);
-        a.stretch(top,titleView);
         rawBtn=a.action("原网页",()->{if(!a.saving)toggleRawMode(!rawMode);});
-        a.pad(rawBtn,4,8);rawBtn.setTextSize(13);
+        a.pad(rawBtn,4,8);rawBtn.setTextSize(13);rawBtn.setMinHeight(a.dp(40));
         top.addView(rawBtn);
         modeBtn=a.action("选项",this::showMenu);
-        a.pad(modeBtn,4,8);modeBtn.setTextSize(13);
+        a.pad(modeBtn,4,8);modeBtn.setTextSize(13);modeBtn.setMinHeight(a.dp(40));
         top.addView(modeBtn);
         a.save=a.action("保存",()->{
             if(a.saving){a.cancel=true;return;}
             a.sourceURL=v.getUrl()==null?"":v.getUrl();
             a.extract(v);
         });
+        a.pad(a.save,6,8);a.save.setTextSize(13);a.save.setMinHeight(a.dp(40));
         top.addView(a.save);
         a.screen.addView(top);
         ProgressBar progress=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
