@@ -1,0 +1,271 @@
+package studio.leaf.reader;
+
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.net.Uri;
+import android.text.TextUtils;
+import android.view.*;
+import android.webkit.*;
+import android.widget.*;
+import java.util.*;
+import org.json.*;
+
+/** Distraction-free Xiaohongshu Collections portal using Desktop UA at phone viewport width. */
+final class XhsFocus {
+    static final String PREF_UID="xhsUid";
+    static final String HOME="https://www.xiaohongshu.com/explore";
+    final Main a;
+    WebView view;
+    TextView titleView,modeBtn;
+    boolean unlocked;
+    long lastToast;
+    View customView;
+    WebChromeClient.CustomViewCallback customCallback;
+    FrameLayout videoOverlay;
+
+    XhsFocus(Main owner){this.a=owner;}
+
+    static String favUrl(String uid){
+        return "https://www.xiaohongshu.com/user/profile/"+uid+"?tab=fav&subTab=note";
+    }
+
+    static boolean validUid(String uid){
+        return uid!=null&&uid.matches("[0-9a-fA-F]{16,32}");
+    }
+
+    /** Pure URL allowlist for native WebViewClient navigation interception (also JVM-testable via URI). */
+    static boolean allowedUrl(String url,String ownUid,boolean unlocked){
+        if(url==null||!url.startsWith("https://"))return false;
+        try{
+            java.net.URI u=new java.net.URI(url);
+            String host=u.getHost();
+            if(host==null||u.getPort()!=-1)return false;
+            String h=host.toLowerCase(Locale.ROOT);
+            if(unlocked){
+                return h.equals("xiaohongshu.com")||h.endsWith(".xiaohongshu.com")
+                    ||h.equals("xhslink.com")||h.endsWith(".xhslink.com");
+            }
+            if(!h.equals("www.xiaohongshu.com")&&!h.equals("xiaohongshu.com"))return false;
+            String p=u.getRawPath()==null?"":u.getRawPath().replaceFirst("/+$","");
+            if(p.matches("/(?:website-login/)?(?:captcha|security|verify)(?:/.*)?"))return true;
+            if(!validUid(ownUid))return false;
+            if(p.equals("/user/profile/"+ownUid)){
+                String q=u.getRawQuery();
+                if(q==null||q.isEmpty())return true;
+                for(String part:q.split("&")){
+                    String[] kv=part.split("=",2);
+                    if(kv.length==2&&"tab".equals(kv[0]))return "fav".equals(kv[1]);
+                }
+                return true;
+            }
+            if(p.startsWith("/user/profile/"+ownUid+"/")){
+                String rest=p.substring(("/user/profile/"+ownUid+"/").length());
+                return rest.matches("[0-9a-zA-Z_-]+");
+            }
+            if(p.matches("/explore/[0-9a-zA-Z_-]+"))return true;
+            if(p.matches("/discovery/item/[0-9a-zA-Z_-]+"))return true;
+            if(p.matches("/board/[0-9a-zA-Z_-]+"))return true;
+            return false;
+        }catch(Exception ignored){return false;}
+    }
+
+    String uid(){return a.field(PREF_UID,"");}
+
+    void open(){
+        String savedUid=uid();
+        unlocked=!validUid(savedUid);
+        WebView v=view=a.makeWeb();
+        WebSettings s=v.getSettings();
+        // Desktop UA prevents mobile app-redirect walls; loadWithOverviewMode(false) keeps phone CSS width (~390px).
+        s.setUserAgentString(PendingImport.DESKTOP_UA);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(false);
+        s.setSupportMultipleWindows(false);
+        s.setDomStorageEnabled(true);
+        s.setJavaScriptEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        a.cookies.setAcceptThirdPartyCookies(v,true);
+        v.addJavascriptInterface(new Bridge(),"LeafXhs");
+
+        LinearLayout top=a.stack(true);a.pad(top,3,2);
+        top.addView(a.button("back","返回书架",()->{if(!a.saving)a.home();}));
+        titleView=a.action(unlocked?"小红书 · 请先登录":"小红书收藏",()->{
+            if(a.saving)return;
+            String id=uid();
+            if(validUid(id))v.loadUrl(favUrl(id));
+            else v.loadUrl(HOME);
+        });
+        titleView.setTextSize(15);titleView.setSingleLine();titleView.setEllipsize(TextUtils.TruncateAt.END);
+        a.stretch(top,titleView);
+        modeBtn=a.action("选项",this::showMenu);
+        a.pad(modeBtn,5,8);modeBtn.setTextSize(13);
+        top.addView(modeBtn);
+        a.save=a.action("保存",()->{
+            if(a.saving){a.cancel=true;return;}
+            a.sourceURL=v.getUrl()==null?"":v.getUrl();
+            a.extract(v);
+        });
+        top.addView(a.save);
+        a.screen.addView(top);
+        ProgressBar progress=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
+        a.screen.addView(progress,Main.MATCH,a.dp(3));
+        a.stretch(a.screen,v);
+
+        v.setWebChromeClient(new WebChromeClient(){
+            @Override public void onProgressChanged(WebView w,int n){
+                progress.setProgress(n);progress.setVisibility(n>=100?View.INVISIBLE:View.VISIBLE);
+            }
+            @Override public void onShowCustomView(View full,CustomViewCallback cb){
+                if(customView!=null){cb.onCustomViewHidden();return;}
+                customView=full;customCallback=cb;
+                videoOverlay=new FrameLayout(a);videoOverlay.setBackgroundColor(Color.BLACK);
+                videoOverlay.addView(full,new FrameLayout.LayoutParams(Main.MATCH,Main.MATCH));
+                a.addContentView(videoOverlay,new ViewGroup.LayoutParams(Main.MATCH,Main.MATCH));
+            }
+            @Override public void onHideCustomView(){exitVideo();}
+        });
+
+        v.setWebViewClient(new WebViewClient(){
+            @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){
+                if(!r.isForMainFrame())return false;
+                String target=r.getUrl().toString();
+                if(!target.startsWith("https://")){
+                    // Swallow app-scheme redirects (xhsdiscover://, intent://, etc.)
+                    return true;
+                }
+                if(!allowedUrl(target,uid(),unlocked)){
+                    toastBlocked("专注收藏模式：仅限浏览小红书收藏");
+                    return true;
+                }
+                return false;
+            }
+            @Override public void onPageStarted(WebView w,String u,Bitmap icon){
+                if(w!=view)return;
+                if(!unlocked&&validUid(uid())&&!allowedUrl(u,uid(),false)){
+                    toastBlocked("专注收藏模式：已返回我的收藏");
+                    w.stopLoading();
+                    w.loadUrl(favUrl(uid()));
+                    return;
+                }
+                a.sourceURL=u;
+            }
+            @Override public void onPageFinished(WebView w,String u){
+                if(w!=view)return;
+                a.cookies.flush();
+                a.sourceURL=u;
+                applyGuard();
+            }
+            @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e){
+                if(r.isForMainFrame()&&w==view)a.note("小红书页面加载失败，请检查网络");
+            }
+        });
+
+        String startUrl=validUid(savedUid)?favUrl(savedUid):HOME;
+        a.sourceURL=startUrl;
+        v.loadUrl(startUrl);
+        if(unlocked)a.note("请先登录小红书，登录后自动进入专注收藏");
+    }
+
+    void applyGuard(){
+        if(view==null||a.web!=view)return;
+        try{
+            JSONObject cfg=new JSONObject().put("uid",uid()).put("unlocked",unlocked);
+            view.evaluateJavascript(a.asset("xhs_focus.js")+"\nwindow.__leafXhsApply("+cfg+");",null);
+        }catch(Exception ignored){}
+    }
+
+    void updateHeader(){
+        if(titleView==null)return;
+        if(!validUid(uid()))titleView.setText("小红书 · 请先登录");
+        else if(unlocked)titleView.setText("小红书 · 登录模式");
+        else titleView.setText("小红书收藏");
+    }
+
+    void showMenu(){
+        boolean hasId=validUid(uid());
+        ArrayList<String> opts=new ArrayList<>();
+        opts.add("回到我的收藏");
+        opts.add("刷新当前页");
+        opts.add(unlocked?"恢复专注收藏锁定":"登录 / 切换账号（临时解锁）");
+        if(hasId)opts.add("重新识别小红书账号");
+        a.menu("小红书收藏",opts.toArray(new String[0]),i->{
+            if(view==null)return;
+            if(i==0){
+                String id=uid();
+                if(validUid(id)){unlocked=false;updateHeader();view.loadUrl(favUrl(id));}
+                else view.loadUrl(HOME);
+            }else if(i==1){
+                view.reload();
+            }else if(i==2){
+                unlocked=!unlocked;updateHeader();
+                if(unlocked){a.note("已临时解锁以便登录或验证，完成后再锁定即可");applyGuard();}
+                else if(validUid(uid())){view.loadUrl(favUrl(uid()));}
+                else applyGuard();
+            }else if(i==3){
+                a.prefs.edit().remove(PREF_UID).apply();
+                unlocked=true;updateHeader();
+                view.loadUrl(HOME);
+                a.note("已清除记录，进入个人页后将自动重新识别账号");
+            }
+        });
+    }
+
+    void toastBlocked(String msg){
+        long now=System.currentTimeMillis();
+        if(now-lastToast<1800)return;
+        lastToast=now;
+        a.note(msg);
+    }
+
+    void handleBack(){
+        if(customView!=null){exitVideo();return;}
+        WebView target=view;
+        if(target==null){a.home();return;}
+        target.evaluateJavascript("window.__leafXhsBack&&window.__leafXhsBack()",val->{
+            if(view!=target||a.isDestroyed())return;
+            if("true".equals(val))return;
+            a.home();
+        });
+    }
+
+    void exitVideo(){
+        if(videoOverlay!=null&&videoOverlay.getParent() instanceof ViewGroup){
+            ((ViewGroup)videoOverlay.getParent()).removeView(videoOverlay);
+        }
+        videoOverlay=null;customView=null;
+        if(customCallback!=null){try{customCallback.onCustomViewHidden();}catch(Exception ignored){}customCallback=null;}
+    }
+
+    void close(){
+        exitVideo();
+        view=null;titleView=null;modeBtn=null;
+    }
+
+    final class Bridge {
+        @JavascriptInterface public void onUid(String found){
+            if(!validUid(found))return;
+            a.runOnUiThread(()->{
+                if(view==null||a.xhsFocus!=XhsFocus.this||a.isDestroyed())return;
+                String prev=uid();
+                a.prefs.edit().putString(PREF_UID,found).apply();
+                unlocked=false;updateHeader();
+                if(!found.equals(prev)||!allowedUrl(view.getUrl(),found,false)){
+                    view.loadUrl(favUrl(found));
+                    a.note("已识别账号并进入专注收藏模式");
+                }else{
+                    applyGuard();
+                }
+            });
+        }
+        @JavascriptInterface public void blocked(String msg){
+            a.runOnUiThread(()->{if(a.xhsFocus==XhsFocus.this&&!a.isDestroyed())toastBlocked(msg);});
+        }
+        @JavascriptInterface public void loginNeeded(){
+            a.runOnUiThread(()->{
+                if(a.xhsFocus!=XhsFocus.this||a.isDestroyed())return;
+                unlocked=true;updateHeader();
+                toastBlocked("请先登录小红书，登录后自动进入专注收藏");
+            });
+        }
+    }
+}

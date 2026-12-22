@@ -74,8 +74,11 @@ public class Main extends Activity {
         cookies.flush();
         if(web!=null&&reading!=null)prefs.edit().putInt("scroll"+reading,web.getScrollY()).apply();
     }
+    XhsFocus xhsFocus;
+    void openXhsFocus(){pauseSync();reset();xhsFocus=new XhsFocus(this);xhsFocus.open();}
     void reset(){
         flush();
+        if(xhsFocus!=null){xhsFocus.close();xhsFocus=null;}
         if(web!=null){if(web.getParent() instanceof ViewGroup)((ViewGroup)web.getParent()).removeView(web);web.stopLoading();web.destroy();web=null;}
         reading=null;screen.removeAllViews();listing=null;readerBottom=null;readingFrame=null;sidePanel=null;
         expanded=false;stopVoice();immersive(getWindow());screen.requestApplyInsets();
@@ -129,6 +132,7 @@ public class Main extends Activity {
         if(review!=null){stopReview();home();pending();return;}
         if(expanded){expanded=false;readerActions();return;}
         if(saving){cancel=true;note("正在停止保存");return;}
+        if(xhsFocus!=null){xhsFocus.handleBack();return;}
         if(web==null){if(!query.isEmpty()||marked||mode!=0||!category.isEmpty()||!tag.isEmpty()){choose(0);}else super.onBackPressed();}
         else if(reading!=null){WebView saved=web;web.evaluateJavascript("window.closePanel&&window.closePanel()",value->{if(saved==web&&!"true".equals(value))home();});}
         else if(syncOnReturn&&Zhihu.site(web.getUrl()))home();
@@ -309,17 +313,19 @@ public class Main extends Activity {
         Dialog dlg=new Dialog(this,dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
         LinearLayout col=stack(false);col.setBackgroundColor(PAPER);
         TextView name=label("拾页",22,INK,true);pad(name,22,23);col.addView(name);col.addView(rule(),MATCH,1);
-        String[] entries={"全部","待读","已读","收藏","最近阅读","分类","标签","标注","知乎收藏","列表设置","网站与登录","阅读示例","批量整理","备份与导出","回收站","颜色主题 · 夜间模式","待读链接","局域网同步"};
-        String[] keys={"inbox","time","read","bookmark","book","folder","tag","list","bookmark","tune","globe","file","check","archive","trash","moon","time","offline"};
+        String[] entries={"全部","待读","已读","收藏","最近阅读","分类","标签","标注","知乎收藏","小红书收藏","列表设置","网站与登录","阅读示例","批量整理","备份与导出","回收站","颜色主题 · 夜间模式","待读链接","局域网同步"};
+        String[] keys={"inbox","time","read","bookmark","book","folder","tag","list","bookmark","bookmark","tune","globe","file","check","archive","trash","moon","time","offline"};
         for(int i=0;i<entries.length;i++){
-            int index=i==17?17:i==8?16:i>8?i-1:i;if(i==5||i==8)col.addView(rule(),MATCH,1);
+            int idx=i;if(i==5||i==8)col.addView(rule(),MATCH,1);
             LinearLayout r=stack(true);pad(r,22,0);
             r.addView(icon(keys[i],entries[i],20,INK,null));TextView t=label(entries[i],15,INK,false);pad(t,18,0);r.addView(t);
             if(i==mode&&tag.isEmpty()&&category.isEmpty()&&!marked||i==7&&marked)r.setBackgroundColor(SURFACE);
             r.setOnClickListener(v->{dlg.dismiss();
-                if(index<5)choose(index);else if(index<=6)types(index==5?"cat":"tag");
-                else if(index==7){marked=true;offset=0;home();}else if(index==8)listOptions();
-                else if(index==9)settings();else if(index==10)sample();else if(index==11)batch();else if(index==12)storageMenu();else if(index==13)trashMenu();else if(index==14)appearanceMenu();else if(index==16)zhMenu();else if(index==17)lanMenu();else pending();
+                if(idx<5)choose(idx);else if(idx<=6)types(idx==5?"cat":"tag");
+                else if(idx==7){marked=true;offset=0;home();}else if(idx==8)zhMenu();else if(idx==9)openXhsFocus();
+                else if(idx==10)listOptions();else if(idx==11)settings();else if(idx==12)sample();
+                else if(idx==13)batch();else if(idx==14)storageMenu();else if(idx==15)trashMenu();
+                else if(idx==16)appearanceMenu();else if(idx==17)pending();else lanMenu();
             });col.addView(r,MATCH,dp(48));
         }
         ScrollView sc=new ScrollView(this);sc.addView(col);dlg.setContentView(sc);
@@ -1259,6 +1265,8 @@ public class Main extends Activity {
         stretch(zhActions,action("批量导入知乎",()->{dlg.dismiss();allZh();}));
         zhActions.addView(rule(),1,dp(30));
         stretch(zhActions,action("知乎收藏",()->{dlg.dismiss();zhMenu();}));
+        zhActions.addView(rule(),1,dp(30));
+        stretch(zhActions,action("小红书收藏",()->{dlg.dismiss();openXhsFocus();}));
         sheet.addView(zhActions,MATCH,dp(48));
         ScrollView sc=new ScrollView(this);sc.addView(sheet);dlg.setContentView(sc);dlg.setCanceledOnTouchOutside(true);dlg.show();
         immersive(w);w.setLayout(Math.min(dp(580),getResources().getDisplayMetrics().widthPixels),WRAP);

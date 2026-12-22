@@ -1,3 +1,9 @@
+# 0.10.0 小红书专注收藏（桌面 UA + 手机比例 + 双层防沉迷围栏）
+
+- 新增 `XhsFocus.java`、`assets/xhs_focus.js` 与 `test_xhs_focus.py`，在侧栏与底部加号面板新增「小红书收藏」入口，并支持 `WebChromeClient.onShowCustomView` 全屏视频播放。
+- Playwright 390×844 回归（`python test_xhs_focus.py`）：覆盖首次 UID 自动识别、隐藏顶栏/底栏/侧栏/非收藏页签/「猜你想搜」/关注按钮、完整保留收藏瀑布流与笔记详情评论区（含展开回复）、保留 `xsec_token` 参数、拦截 `/explore` 首页/`/search_result`/他人主页/标签搜索与 SPA `pushState` 越界、Android 返回键优先关弹窗、以及未登录时完整保留登录弹窗。
+- JVM 原生路由白名单单测（`XhsFocus.allowedUrl`，12/12 全过）与 `bash check_archive.sh`、`bash check_merge.sh`、`test_capture.py`、`test_pending.py`、`test_zhihu.py` 全部通过。
+
 # 0.9.1 知乎多收藏夹更新时间锚点与小米 13 实机全量校准
 
 - `assets/zhihu.js` 与 `Zhihu.java`：在收藏夹列表页解析各收藏夹卡片的 `YYYY-MM-DD 更新` 日期作为对应收藏夹的顺序锚点基准时间（避免较旧的收藏夹盖过最新更新的主收藏夹），补充知乎真实 DOM `.CollectionDetailPageItem` 选择器，并将长收藏夹翻页等待容忍度提升至约 6.7s，且在 `finish()` 中兜底落盘已扫顺序。
