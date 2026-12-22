@@ -83,7 +83,7 @@ function buildCss(){
   '.watchlater-list-title{height:auto!important;min-height:36px!important;margin:0 0 8px 0!important;display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:space-between!important;gap:8px!important}',
   '.watchlater-list-title-left,.watchlater-list-title-right{display:flex!important;align-items:center!important;gap:6px!important;min-width:0!important;flex-wrap:wrap!important}',
   '.watchlater-list-title__text{font-size:18px!important}',
-  '.list-header,.list-header.normal{position:static!important;top:auto!important;height:auto!important;min-height:0!important;padding:4px 0 10px!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:8px!important;overflow:visible!important}',
+  '.list-header,.list-header.normal,.leaf-wl-toolbar{position:static!important;top:auto!important;width:100%!important;max-width:100%!important;min-width:0!important;height:auto!important;min-height:0!important;padding:4px 0 10px!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:8px!important;overflow:visible!important;box-sizing:border-box!important}',
   '.list-header-filter,.list-header-options{display:flex!important;flex-direction:row!important;flex-wrap:wrap!important;align-items:center!important;justify-content:flex-start!important;gap:6px!important;width:100%!important;max-width:100%!important;min-width:0!important;height:auto!important;flex:0 0 auto!important;margin:0!important;padding:0!important}',
   '.list-header-filter__divider,.list-header-filter .divider{display:none!important}',
   '.list-header-filter__btn,.list-header-filter__more,.list-header-filter__more button,.list-header-options .vui_button,.list-header-options .action-btn{width:auto!important;min-width:0!important;padding:0 10px!important;height:32px!important;line-height:32px!important;font-size:13px!important;margin:0!important;flex:0 0 auto!important}',
@@ -131,7 +131,7 @@ function buildCss(){
   '.video-toolbar-right{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:6px!important;min-width:0!important;flex:0 0 auto!important}',
   '.video-toolbar-left-item,.video-toolbar-left-main,.video-toolbar-item{width:auto!important;min-width:0!important;margin-right:0!important;padding:0!important}',
   '.video-desc-container,#v_desc{width:100%!important;max-width:100%!important;min-width:0!important;height:auto!important;padding:8px 12px!important;margin:0!important;box-sizing:border-box!important}',
-  '.video-desc-container .basic-desc-info,.video-desc-container .desc-info{white-space:pre-wrap!important;word-break:break-word!important;font-size:14px!important;line-height:21px!important}',
+  '.video-desc-container .basic-desc-info,.video-desc-container .desc-info,.video-desc-container .desc-info-text{white-space:pre-wrap!important;word-break:break-word!important;font-size:14px!important;line-height:24px!important}',
   '#commentapp,bili-comments{width:100%!important;max-width:100%!important;min-width:0!important;padding:0 12px 16px!important;margin:8px 0 0 0!important;box-sizing:border-box!important;display:block!important}',
   '.up-panel-container,.action-list-container{width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important}',
   '.up-panel-container a[href*="space.bilibili.com"],.up-panel-container .up-avatar,.up-panel-container .up-name{pointer-events:none!important}',
@@ -167,6 +167,9 @@ function patchShadowTree(root,depth){
     '#comment-area,.comment-area,.box-normal,.textarea-wrap{height:auto!important}',
     'input,textarea,#editor,.textarea,.input{max-width:100%!important;min-width:0!important;box-sizing:border-box!important}',
     'input::placeholder,textarea::placeholder{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}',
+    '#footer,#pubdate,#like,#dislike,#reply,#more,button,#count,.count{white-space:nowrap!important;word-break:keep-all!important}',
+    '#footer{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:4px 12px!important}',
+    '#pubdate,#like,#dislike,#reply{margin-right:0!important;flex:0 0 auto!important}',
     'a[href*="space.bilibili.com"],a[href*="search.bilibili.com"]{pointer-events:none!important}',
     '.notice,.ad-wrap,[class*="notice-banner"],.fixed-reply-box,#fixed-commentbox,.leaf-bili-hide{display:none!important}'
    ].join('\n')
@@ -206,6 +209,13 @@ function cleanDom(){
 
  syncCss()
  if(!focusActive())return
+
+ // Tag the real flex parent of watchlater filter + options rows regardless of wrapper class name
+ const wlFilter=document.querySelector('.list-header-filter')
+ const wlOpts=document.querySelector('.list-header-options')
+ if(wlFilter&&wlOpts&&wlFilter.parentElement){
+  wlFilter.parentElement.classList.add('leaf-wl-toolbar')
+ }
 
  // Open allowed watchlater links in the same WebView tab instead of target="_blank"
  for(const a of document.querySelectorAll('a[target="_blank"][href]')){

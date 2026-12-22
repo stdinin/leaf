@@ -27,7 +27,7 @@ footer.bili-footer { min-width: 999px; width: 999px; height: 492px; }
     </div>
     <div class="watchlater-list-nav">
       <div class="breadcrums-nav watchlater-list-slim">
-        <div class="list-header normal">
+        <div class="list-header normal"><div class="list-header-inner" style="display:flex;width:1060px">
           <div class="list-header-filter">
             <button class="list-header-filter__btn" id="btn-all">全部进度</button>
             <button class="list-header-filter__btn" id="btn-unwatched">未看完</button>
@@ -38,7 +38,7 @@ footer.bili-footer { min-width: 999px; width: 999px; height: 492px; }
             <button class="vui_button action-btn" id="btn-clear">清除已看完</button>
             <button class="vui_button action-btn" id="btn-playall">播放全部</button>
           </div>
-        </div>
+        </div></div>
       </div>
     </div>
     <div class="watchlater-list-container watchlater-list-grid watchlater-list-slim">
@@ -193,6 +193,10 @@ def main():
         assert page.locator("#btn-unwatched").is_visible()
         assert page.locator("#wl-search").is_visible()
         assert page.locator("#btn-playall").is_visible()
+        # Filter row and action row must stack vertically inside 390px (never pushed past right edge)
+        fb = page.locator("#btn-all").bounding_box()
+        pb = page.locator("#btn-playall").bounding_box()
+        assert fb and pb and pb["y"] > fb["y"] and pb["x"] + pb["width"] <= 391, (fb, pb)
         # Both cards fit side-by-side inside 390px (2-col grid) and target="_blank" stripped
         b1 = page.locator("#card-1").bounding_box()
         b2 = page.locator("#card-2").bounding_box()
