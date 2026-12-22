@@ -1,3 +1,8 @@
+# 0.10.7 放行新版 X 登录流程（`/i/jf/onboarding/web`）
+
+- `XFocus.java` 与 `assets/x_focus.js`：将新版 X 统一登录流路径 `/i/jf/onboarding`、`jf.x.com/onboarding`、`/account/*`、`/i/oauth*`、`/i/sso*` 及新版输入框（`autocomplete*="username"`、`username_or_email`、`#jf-input-*`）加入认证放行白名单，修复点击「继续」切换密码/验证步骤时被路由围栏拦住的问题。
+- 验证：`python test_x_focus.py`（新增 `/i/jf/onboarding/web` 与 `#/s/password` 步进 `pushState` 回归）、`XFocus` JVM 路由单测与小米 13（`cbc817d3`）覆盖安装 `0.10.7`（`versionCode=26`）全部通过。
+
 # 0.10.6 推特点赞（X）专注模式（支持喜欢/书签与一键保存）
 
 - 新增 `XFocus.java`、`assets/x_focus.js` 与 `test_x_focus.py`，在侧栏与底部加号面板新增「推特点赞」入口，直达 `https://x.com/i/history/likes`（并可在选项或页签切换书签），支持全屏视频、分级返回（图片弹窗/全屏 → 推文详情 → 点赞列表 → 书架）及顶栏一键「保存」离线剪藏。

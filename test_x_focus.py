@@ -86,7 +86,7 @@ def main():
 
         def serve(route):
             u = route.request.url
-            if "/i/flow/login" in u:
+            if "/i/flow/login" in u or "/i/jf/onboarding" in u:
                 route.fulfill(status=200, content_type="text/html", body=LOGIN_HTML)
             elif "/status/" in u:
                 route.fulfill(status=200, content_type="text/html", body=DETAIL_HTML)
@@ -128,6 +128,8 @@ def main():
             statusPhoto: __leafXIsAllowed('https://x.com/Jack1114503/status/2134658326994788736/photo/1'),
             article: __leafXIsAllowed('https://x.com/Jack1114503/article/123456'),
             loginFlow: __leafXIsAllowed('https://x.com/i/flow/login?redirect_after_login=%2Fi%2Fhistory%2Flikes'),
+            jfOnboard: __leafXIsAllowed('https://x.com/i/jf/onboarding/web?redirect_after_login=%2Fi%2Fhistory%2Flikes&mode=login#/s/password/abc'),
+            jfHost: __leafXIsAllowed('https://jf.x.com/onboarding/web?mode=login'),
             homeBlocked: __leafXIsAllowed('https://x.com/home'),
             rootBlocked: __leafXIsAllowed('https://x.com/'),
             exploreBlocked: __leafXIsAllowed('https://x.com/explore'),
@@ -137,7 +139,7 @@ def main():
             appSchemeBlocked: __leafXIsAllowed('twitter://timeline'),
             externalBlocked: __leafXIsAllowed('https://evil.example/i/history/likes')
         })""")
-        assert all(checks[k] for k in ("histLikes","histBm","bm","legacyLikes","status","statusPhoto","article","loginFlow")), checks
+        assert all(checks[k] for k in ("histLikes","histBm","bm","legacyLikes","status","statusPhoto","article","loginFlow","jfOnboard","jfHost")), checks
         assert not any(checks[k] for k in ("homeBlocked","rootBlocked","exploreBlocked","searchBlocked","grokBlocked","profileBlocked","appSchemeBlocked","externalBlocked")), checks
 
         # 3. Tweet detail page: replies kept, follow/bottom-pill/"发现更多" recs hidden, SPA & window.open blocked
@@ -164,12 +166,14 @@ def main():
         assert page.evaluate("window.__leafXBack()") is True
         assert page.evaluate("window.__closedPhoto === true")
 
-        # 5. Login flow untouched (no focus CSS injected, loginNeeded signaled)
-        page.goto("https://x.com/i/flow/login?redirect_after_login=%2Fi%2Fhistory%2Flikes")
+        # 5. New /i/jf/onboarding/web login flow untouched across pushState hash steps (no focus CSS, loginNeeded signaled)
+        page.goto("https://x.com/i/jf/onboarding/web?redirect_after_login=%2Fi%2Fhistory%2Flikes&mode=login")
         page.evaluate("()=>{window.__events=[];window.LeafX={blocked:m=>__events.push(['blocked',m]),loginNeeded:()=>__events.push(['login']),onReady:()=>__events.push(['ready'])}}")
         page.evaluate(JS + "\nwindow.__leafXApply({unlocked:false});")
         assert page.locator("#login-box").is_visible()
         assert page.evaluate("!document.getElementById('leaf-x-focus-style')")
+        page.evaluate("history.pushState({}, '', '/i/jf/onboarding/web?redirect_after_login=%2Fi%2Fhistory%2Flikes&mode=login#/s/password/step2')")
+        assert "#/s/password/step2" in page.evaluate("location.href"), "Onboarding step pushState must not be blocked"
         assert ["login"] in page.evaluate("window.__events")
 
         assert not errors, errors

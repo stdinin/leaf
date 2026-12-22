@@ -23,14 +23,16 @@ function visible(el){
  return !!(el&&el.getClientRects&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden'&&getComputedStyle(el).display!=='none')
 }
 
-function isAuthPath(p){
+function isAuthPath(p,h){
  p=(p||'').replace(/\/+$/,'')
- return p==='/login'||p==='/logout'||p==='/account/access'||p==='/account/login_verification'||p==='/i/flow'||p.startsWith('/i/flow/')||p.startsWith('/i/arkose')||p.startsWith('/i/bounce')
+ h=(h||location.hostname||'').toLowerCase()
+ if(h==='jf.x.com')return p==='/onboarding'||p.startsWith('/onboarding/')
+ return p==='/login'||p==='/logout'||p.startsWith('/account/')||p==='/i/flow'||p.startsWith('/i/flow/')||p==='/i/jf/onboarding'||p.startsWith('/i/jf/onboarding/')||p.startsWith('/i/oauth')||p.startsWith('/i/sso')||p.startsWith('/i/arkose')||p.startsWith('/i/bounce')
 }
 
 function hasLoginOrCaptcha(){
- if(isAuthPath(location.pathname))return true
- if(document.querySelector('input[autocomplete="username"],input[name="password"],iframe[src*="arkoselabs"],iframe[src*="funcaptcha"],iframe[src*="turnstile"]'))return true
+ if(isAuthPath(location.pathname,location.hostname))return true
+ if(document.querySelector('input[autocomplete*="username"],input[name="username_or_email"],input[name="password"],input[type="password"],[id^="jf-input-"],iframe[src*="arkoselabs"],iframe[src*="funcaptcha"],iframe[src*="turnstile"]'))return true
  return false
 }
 
@@ -40,9 +42,10 @@ function isAllowedUrl(raw){
  try{u=new URL(raw,location.href)}catch(e){return false}
  if(u.protocol!=='https:')return false
  const h=u.hostname.toLowerCase()
- if(h!=='x.com'&&h!=='www.x.com'&&h!=='twitter.com'&&h!=='www.twitter.com')return false
  const p=u.pathname.replace(/\/+$/,'')
- if(isAuthPath(p))return true
+ if(h==='jf.x.com')return p==='/onboarding'||p.startsWith('/onboarding/')
+ if(h!=='x.com'&&h!=='www.x.com'&&h!=='twitter.com'&&h!=='www.twitter.com')return false
+ if(isAuthPath(p,h))return true
  if(p==='/i/history'||p==='/i/history/likes'||p==='/i/history/bookmarks')return true
  if(p==='/i/bookmarks'||p.startsWith('/i/bookmarks/'))return true
  if(/^\/[A-Za-z0-9_]{1,30}\/likes$/.test(p))return true

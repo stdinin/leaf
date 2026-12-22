@@ -15,7 +15,7 @@ import org.json.*;
 final class XFocus {
     static final String LIKES_URL="https://x.com/i/history/likes";
     static final String BOOKMARKS_URL="https://x.com/i/bookmarks";
-    static final String LOGIN_URL="https://x.com/i/flow/login?redirect_after_login=%2Fi%2Fhistory%2Flikes";
+    static final String LOGIN_URL="https://x.com/i/jf/onboarding/web?redirect_after_login=%2Fi%2Fhistory%2Flikes&mode=login";
     final Main a;
     WebView view;
     TextView titleView,modeBtn;
@@ -36,10 +36,13 @@ final class XFocus {
             String host=u.getHost();
             if(host==null)return false;
             String h=host.toLowerCase(Locale.ROOT);
-            if(!h.equals("x.com")&&!h.equals("www.x.com")&&!h.equals("twitter.com")&&!h.equals("www.twitter.com"))return false;
             String p=u.getRawPath()==null?"":u.getRawPath().replaceFirst("/+$","");
-            return p.equals("/login")||p.equals("/logout")||p.equals("/account/access")
-                ||p.equals("/account/login_verification")||p.equals("/i/flow")||p.startsWith("/i/flow/")
+            if(h.equals("jf.x.com"))return p.equals("/onboarding")||p.startsWith("/onboarding/");
+            if(!h.equals("x.com")&&!h.equals("www.x.com")&&!h.equals("twitter.com")&&!h.equals("www.twitter.com"))return false;
+            return p.equals("/login")||p.equals("/logout")||p.startsWith("/account/")
+                ||p.equals("/i/flow")||p.startsWith("/i/flow/")
+                ||p.equals("/i/jf/onboarding")||p.startsWith("/i/jf/onboarding/")
+                ||p.startsWith("/i/oauth")||p.startsWith("/i/sso")
                 ||p.startsWith("/i/arkose")||p.startsWith("/i/bounce");
         }catch(Exception ignored){return false;}
     }
@@ -69,9 +72,9 @@ final class XFocus {
                     ||h.equals("twitter.com")||h.endsWith(".twitter.com")
                     ||h.equals("accounts.google.com")||h.equals("appleid.apple.com");
             }
+            if(isAuthUrl(url))return true;
             if(!h.equals("x.com")&&!h.equals("www.x.com")&&!h.equals("twitter.com")&&!h.equals("www.twitter.com"))return false;
             String p=u.getRawPath()==null?"":u.getRawPath().replaceFirst("/+$","");
-            if(isAuthUrl(url))return true;
             if(p.equals("/i/history")||p.equals("/i/history/likes")||p.equals("/i/history/bookmarks"))return true;
             if(p.equals("/i/bookmarks")||p.startsWith("/i/bookmarks/"))return true;
             if(p.matches("/[A-Za-z0-9_]{1,30}/likes"))return true;
