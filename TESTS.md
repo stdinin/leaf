@@ -1,3 +1,9 @@
+# 0.11.3 慢读风格全屏「选择列表」界面与扩展筛选
+
+- 新增 `ListPicker.java`、矢量图标（`ic_grid` / `ic_more_lists` / `ic_categories` / `ic_hash`）与 `tests/ListPickerTest.java`，替换书架左下角原弹窗为慢读风格全屏「选择列表」，支持实时后台统计、双列圆角水印卡片 / 紧凑单列列表切换、顶部实时过滤分类与标签、可折叠分组（「更多列表 / 分类(N) / 标签(N)」）、彩色弧形分类卡与圆角标签胶囊、以及 `＋` 新建和长按改色/重命名/删除。
+- `Main.java`：新增「未整理收藏」「未收藏」「包含标注」筛选模式并统一接入 `matchesMode()` 与墓碑感知的 `hasActiveMarks()`，底栏自动展示当前激活列表/分类/标签名；同步更新 `test_android.py` 与 `test_zh_android.py`。
+- 验证：`ListPickerTest`（18 项断言）、`check_archive.sh`、`check_merge.sh` 全部通过；小米 13（`cbc817d3`）真机覆盖安装 `0.11.3`（`versionCode=33`）实测卡片视图、列表视图与点击筛选零崩溃。
+
 # 0.11.2 知乎原网页专注收藏入口（手机宽重排 + 评论区保留 + 一键离线保存）
 
 - 新增 `ZhFocus.java`、`assets/zh_focus.js` 与 `test_zh_focus.py`，在侧栏与底部加号面板新增「知乎原网页」入口，纳入全屏沉浸顶栏（隐藏状态栏、左移标题避开挖孔摄像头），自带顶栏「原网页 / 专注」切换与「保存」离线剪藏。
