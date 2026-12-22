@@ -1,8 +1,8 @@
-# 拾页 0.10.5 · 离线阅读和标注
+# 拾页 0.10.6 · 离线阅读和标注
 
-支持 Android 8.0 及以上。新版原包名为 studio.leaf.reader，版本号为 24。
+支持 Android 8.0 及以上。新版原包名为 studio.leaf.reader，版本号为 25。
 
-本次交付的拾页预览包名为 studio.leaf.reader.preview，可覆盖 0.7.0 至 0.10.4 预览版。将 LEAF_KEYSTORE 指向单独保存的预览版 .p12 文件，用 bash build.sh preview 签名并核对指纹。密钥与口令请单独保管。
+本次交付的拾页预览包名为 studio.leaf.reader.preview，可覆盖 0.7.0 至 0.10.5 预览版。将 LEAF_KEYSTORE 指向单独保存的预览版 .p12 文件，用 bash build.sh preview 签名并核对指纹。密钥与口令请单独保管。
 
 ## 安装与签名
 
@@ -12,8 +12,8 @@
 - 已对齐的未签名 APK 保持原包名。使用原密钥库可以直接签署它，再核对证书指纹。
 
   ```bash
-  apksigner sign --ks leaf.jks --ks-key-alias leaf --out Leaf-0.10.5.apk Leaf-0.10.5-unsigned.apk
-  apksigner verify --print-certs Leaf-0.10.5.apk
+  apksigner sign --ks leaf.jks --ks-key-alias leaf --out Leaf-0.10.6.apk Leaf-0.10.6-unsigned.apk
+  apksigner verify --print-certs Leaf-0.10.6.apk
   ```
 - 「拾页预览」是可与旧版并存的独立试用包。保留旧版，打开「菜单 → 备份与导出 → 完整备份到 ZIP」，再在预览中选择「从拾页备份恢复」。书架文章、离线图片、标注、收藏和阅读进度可随备份迁移。待导入链接、回收站和网页登录留在旧版。
 
@@ -91,6 +91,14 @@
 
 - **桌面网页零横向溢出重排**：以桌面 UA 加载 `www.bilibili.com/watchlater/list` 与 `/list/watchlater/`（避免 `m.bilibili.com` 强制唤起 B 站 App，同时原生拦截 `bilibili://`、`intent://`），并自动破除 B 站桌面端 1060px / 1080px 固定宽与两栏溢出——列表页重排为手机双列卡片与自动换行的筛选/搜索/播放操作栏，播放页将 16:9 播放器置顶铺满手机宽度，下方依次展示标题、互动栏、简介、完整 Shadow DOM 评论区（`<bili-comments>`）与稍后再看队列，点击播放器全屏自动切横屏沉浸播放。
 - **双层防沉迷围栏与无感登录**：隐藏顶部导航、页脚、侧边推荐视频、标签搜索、关注按钮与浮层广告，通过原生 URL 白名单 + 前端 `composedPath` 点击 / `window.open` / SPA `pushState` 拦截阻止进入 B 站首页、搜索、动态、直播、他人空间与普通 `/video/BV...` 推荐页；未登录时自动放行并完整保留 `passport.bilibili.com` 登录与极验验证页面，登录后自动回到稍后再看。返回键先退全屏、再从播放页回到稍后再看列表、最后回拾页书架。
+
+## 推特点赞专注模式
+
+侧栏「推特点赞」或右下角加号面板「推特点赞」提供「仅看 X（推特）喜欢与书签、保留评论区、屏蔽首页/探索/Grok/推荐流」的专注入口（`XFocus.java` + `assets/x_focus.js`）：
+
+- **直达喜欢与书签（无需手动找账号名）**：以桌面 UA + 手机宽度视口加载 `https://x.com/i/history/likes`（原生零横向溢出，支持顶部切换「喜欢 / 书签」），登录完成后若自动跳往首页会自动拉回点赞页，并支持查看单条推文详情、图片/视频全屏、X Articles 长文与完整评论回复。
+- **纯语义双层防沉迷围栏**：针对新版 X 生产环境移除 `data-testid` 的特点，完全基于语义属性与角色拦截——隐藏底部悬浮导航胶囊、右下角悬浮 Grok/聊天按钮、列表顶部多余的 `< 历史` 返回栏、关注/订阅按钮、推广广告以及推文详情评论区底部的「发现更多 / 相关用户」推荐流；拦截跳转主页、探索、搜索、标签、Grok、他人主页与 `twitter://` / `x://` App 唤起。
+- **随时一键离线剪藏**：浏览到值得做标注的推文、串推或 X Article 时，直接点顶栏「保存」即可离线保存到拾页书架。
 
 ## 沉浸阅读
 

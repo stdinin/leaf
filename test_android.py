@@ -3,7 +3,7 @@ from pathlib import Path
 import os,re,shutil,subprocess
 p=Path('qa')
 p.mkdir(exist_ok=True)
-for src in ('Archive.java','ManduMarks.java','ManduImport.java','LanBlocks.java','LanSync.java','LanLobby.java','LanIdentity.java','ShelfMerge.java','PendingImport.java','Zhihu.java','XhsFocus.java','BiliFocus.java','Search.java','ShelfIndex.java','MarkdownExport.java','AndroidManifest.xml','build.sh','res','assets'):
+for src in ('Archive.java','ManduMarks.java','ManduImport.java','LanBlocks.java','LanSync.java','LanLobby.java','LanIdentity.java','ShelfMerge.java','PendingImport.java','Zhihu.java','XhsFocus.java','BiliFocus.java','XFocus.java','Search.java','ShelfIndex.java','MarkdownExport.java','AndroidManifest.xml','build.sh','res','assets'):
  if Path(src).is_dir():shutil.copytree(src,p/src,dirs_exist_ok=True)
  else:shutil.copy(src,p/src)
 m=p/'AndroidManifest.xml'

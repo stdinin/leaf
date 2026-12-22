@@ -1,3 +1,9 @@
+# 0.10.6 推特点赞（X）专注模式（支持喜欢/书签与一键保存）
+
+- 新增 `XFocus.java`、`assets/x_focus.js` 与 `test_x_focus.py`，在侧栏与底部加号面板新增「推特点赞」入口，直达 `https://x.com/i/history/likes`（并可在选项或页签切换书签），支持全屏视频、分级返回（图片弹窗/全屏 → 推文详情 → 点赞列表 → 书架）及顶栏一键「保存」离线剪藏。
+- Playwright 390×844 回归（`python test_x_focus.py`）：基于纯语义属性（无 `data-testid`）验证隐藏顶部多余 `< 历史` 行、底部悬浮导航胶囊、右下角悬浮 Grok/聊天按钮、推广广告、关注按钮与详情页「发现更多」推荐流，保留推文正文/图片/回复评论，拦截 `/home`/`/explore`/`/search`/`/i/grok`/他人主页/标签与 SPA `pushState` 越界，且完整放行 `/i/flow/login` 登录流。
+- JVM 原生路由白名单单测（`XFocus.allowedUrl` / `isDetailUrl` / `isAuthUrl`，22/22 全过）与 `test_bili_focus.py`、`test_xhs_focus.py` 全部通过。
+
 # 0.10.5 B 站评论区移动端全宽重排
 
 - `assets/bili_focus.js`：针对 B 站评论区各 Lit Web Component 精准移除桌面端 80px / 34px 左侧头像空白竖栏——主评论（`bili-comment-renderer`）头像缩为 30px 仅与用户名同行，正文/配图/底栏占满 100% 宽度并隐藏右侧挂件；嵌套回复（`bili-comment-replies-renderer` / `bili-comment-reply-renderer`）改用 12px 细竖线轻缩进与行内左浮动头像，第 2 行起铺满整行；评论框头像缩至 38px，并监听 Shadow DOM 新增节点使展开回复和翻页评论即时生效。
