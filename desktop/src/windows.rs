@@ -1,23 +1,38 @@
 use anyhow::{ensure, Result};
+use leaf::sync::Job;
 use leaf_desktop as leaf;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use std::{fs, sync::Mutex};
 use tauri::Manager;
+use tauri_plugin_updater::UpdaterExt;
 
 type Shelf = Mutex<Connection>;
 
 #[tauri::command]
-async fn request(app: tauri::AppHandle, action: String, data: Value) -> Result<Value, String> {
+async fn request(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    action: String,
+    data: Value,
+) -> Result<Value, String> {
+    if window.label() != "main" {
+        return Err("仅限本机书架调用".into());
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let shelf = app.state::<Shelf>();
-        handle(&shelf, &action, data).map_err(|e| format!("{e:#}"))
+        handle(&app, &shelf, &action, data).map_err(|e| format!("{e:#}"))
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
-fn handle(shelf: &Shelf, action: &str, data: Value) -> Result<Value> {
+fn handle(app: &tauri::AppHandle, shelf: &Shelf, action: &str, data: Value) -> Result<Value> {
+    let job = app.state::<Job>();
+    let dir = app.path().app_data_dir()?.join("sync");
+    if job.busy() && !matches!(action, "sync_status" | "sync_cancel" | "get" | "list") {
+        anyhow::bail!("请等待书架同步完成");
+    }
     let lock = || {
         shelf
             .lock()
@@ -26,6 +41,97 @@ fn handle(shelf: &Shelf, action: &str, data: Value) -> Result<Value> {
     let field = |key: &str| data[key].as_str().unwrap_or_default();
     let id = field("id");
     match action {
+        "sync_discover" => leaf::sync::discover(),
+        "sync_status" => Ok(job.status()),
+        "sync_cancel" => {
+            job.cancel()?;
+            Ok(Value::Null)
+        }
+        "sync_start" => {
+            let ip = field("ip")
+                .parse()
+                .map_err(|_| anyhow::anyhow!("请填写手机的 IPv4 地址"))?;
+            job.begin()?;
+            let worker = app.clone();
+            if let Err(e) = std::thread::Builder::new()
+                .name("leaf-sync".into())
+                .spawn(move || {
+                    let job = worker.state::<Job>();
+                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        let shelf = worker.state::<Shelf>();
+                        let mut db = shelf.lock().map_err(|_| anyhow::anyhow!("请重启拾页"))?;
+                        leaf::sync::exchange(&job, &mut db, &dir, ip)
+                    }))
+                    .unwrap_or_else(|_| Err(anyhow::anyhow!("同步线程异常，请重启拾页检查书架")));
+                    job.finish(result);
+                })
+            {
+                job.finish(Err(anyhow::anyhow!("无法创建同步任务")));
+                return Err(e.into());
+            }
+            Ok(Value::Null)
+        }
+        "previous" => {
+            let list = leaf::sync::backups(&dir)?;
+            let Some(src) = list.first() else {
+                anyhow::bail!("暂无同步前备份")
+            };
+            let Some(dst) = rfd::FileDialog::new()
+                .add_filter("同步前的书架", &["zip"])
+                .set_file_name("Leaf-before-sync.zip")
+                .save_file()
+            else {
+                return Ok(Value::Null);
+            };
+            ensure!(
+                dst.extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("zip")),
+                "请选择 ZIP 文件"
+            );
+            let mut tmp = tempfile::NamedTempFile::new_in(dst.parent().unwrap())?;
+            std::io::copy(&mut fs::File::open(src)?, &mut tmp)?;
+            tmp.persist(dst)?;
+            Ok(json!(true))
+        }
+        "vault" => {
+            let Some(folder) = rfd::FileDialog::new()
+                .set_title("选择 Markdown 资料库的存放目录")
+                .pick_folder()
+            else {
+                return Ok(Value::Null);
+            };
+            Ok(json!(leaf::library::export(&*lock()?, &folder)?))
+        }
+        "update" => {
+            let (Some(key), Some(url)) = (
+                option_env!("LEAF_UPDATE_PUBLIC_KEY"),
+                option_env!("LEAF_UPDATE_URL"),
+            ) else {
+                anyhow::bail!("本版本尚未配置签名更新源，请通过安装包手动升级。")
+            };
+            let endpoint = url.parse::<url::Url>()?;
+            ensure!(
+                endpoint.scheme() == "https" && !key.is_empty(),
+                "签名更新源配置不正确"
+            );
+            let updater = app
+                .updater_builder()
+                .pubkey(key)
+                .endpoints(vec![endpoint])?
+                .build()?;
+            tauri::async_runtime::block_on(async {
+                let Some(update) = updater.check().await? else {
+                    return Ok(Value::Null);
+                };
+                if field("version") == update.version {
+                    update.download_and_install(|_, _| {}, || {}).await?;
+                }
+                Ok(json!(update.version))
+            })
+        }
+        "capture_save" => crate::clip::save(&mut *lock()?, data),
+        "capture_existing" => crate::clip::existing(&*lock()?, data),
+        _ if action.starts_with("capture_") => crate::capture::handle(app, action, data),
         "list" => leaf::shelf(&*lock()?, field("query")).map(Value::Array),
         "get" => leaf::article(&*lock()?, id),
         "save" => {
@@ -122,10 +228,14 @@ fn handle(shelf: &Shelf, action: &str, data: Value) -> Result<Value> {
 
 #[tauri::command]
 async fn image(
+    window: tauri::WebviewWindow,
     app: tauri::AppHandle,
     id: String,
     name: String,
 ) -> Result<tauri::ipc::Response, String> {
+    if window.label() != "main" {
+        return Err("仅限本机书架调用".into());
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Shelf>();
         let db = state.lock().map_err(|_| "书架已锁定".to_string())?;
@@ -138,7 +248,36 @@ async fn image(
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    let builder =
+        tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }));
+    let builder = match (
+        option_env!("LEAF_UPDATE_PUBLIC_KEY"),
+        option_env!("LEAF_UPDATE_URL"),
+    ) {
+        (Some(key), Some(_)) if !key.is_empty() => {
+            builder.plugin(tauri_plugin_updater::Builder::new().pubkey(key).build())
+        }
+        _ => builder,
+    };
+    builder
+        .manage(Job::default())
+        .on_window_event(|w, event| {
+            if w.label() == "main" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    if w.state::<Job>().busy() {
+                        api.prevent_close();
+                    } else if let Some(c) = w.get_webview_window("capture") {
+                        let _ = c.destroy();
+                    }
+                }
+            }
+        })
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             fs::create_dir_all(&dir)?;

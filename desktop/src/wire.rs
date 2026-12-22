@@ -799,6 +799,32 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn gear_cuts_and_hashes_across_read_boundaries() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("source");
+        let data: Vec<u8> = (0u64..1_350_000).map(|i| ((i * i) >> 17) as u8).collect();
+        fs::write(&path, &data).await?;
+        let hooks = Hooks {
+            path: path.clone(),
+            expected: Vec::new(),
+            calls: AtomicUsize::new(0),
+            reject: false,
+        };
+        let mut meter = Meter {
+            events: &hooks,
+            last: None,
+        };
+        let blocks = index(&mut File::open(path).await?, &mut meter).await?;
+        let lengths: Vec<_> = blocks.iter().map(|b| b.len).collect();
+        assert_eq!(lengths, [524288, 145793, 196084, 483835]);
+        for b in blocks {
+            let start = b.offset as usize;
+            assert!(b.matches(&data[start..start + b.len]));
+        }
+        Ok(())
+    }
+
     fn block(bytes: &[u8]) -> Block {
         Block {
             offset: 0,

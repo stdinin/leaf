@@ -2,6 +2,9 @@
   "productName": "Leaf Desktop",
   "version": "0.2.0",
   "identifier": "studio.leaf.reader.desktop",
+  "plugins": {
+    "updater": { "pubkey": "" }
+  },
   "build": {
     "frontendDist": "ui"
   },

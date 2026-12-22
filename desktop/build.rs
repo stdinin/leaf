@@ -2,6 +2,8 @@ fn main() {
     for path in [
         "index.html",
         "app.js",
+        "extras.js",
+        "capture.js",
         "style.css",
         "reader.html",
         "reader.js",

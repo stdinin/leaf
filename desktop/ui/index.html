@@ -2,28 +2,67 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>拾页 · Leaf</title><link rel="stylesheet" href="style.css">
-<script src="app.js" defer></script></head>
+<script src="app.js" defer></script>
+<script src="extras.js" defer></script></head>
 <body>
-<aside>
-  <header><svg class="logo" viewBox="0 0 96 96"><rect width="96" height="96" rx="22" fill="#ff8a36"/><path fill="white" d="M19,27Q33,24 45,32V72Q34,64 19,67Z M51,32Q64,24 77,27V67Q63,64 51,72Z"/><path fill="#ff8a36" d="M61,22H70V48L65.5,44L61,48Z"/></svg>
-  <b>拾页</b><span class="muted">Leaf</span><button id="add" class="push" title="添加文章 (Ctrl+N)" data-icon="plus"></button></header>
-  <label class="search"><span data-icon="search"></span><input id="search" type="search" placeholder="搜索文章和标注" aria-label="搜索文章和标注"><kbd>Ctrl K</kbd></label>
-  <nav id="filters"><button class="active" data-key="all">全部</button><button data-key="unread">待读</button><button data-key="star">收藏</button><button data-key="marks">有标注</button></nav>
-  <div id="list"></div>
-  <footer><span id="count"></span><button class="push" id="backup" title="导入或导出书架备份" data-icon="archive">备份</button></footer>
+<aside id="shelf" aria-label="书架">
+  <nav id="navigation" aria-label="文章筛选">
+    <header><svg class="logo" viewBox="0 0 96 96"><rect width="96" height="96" rx="22" fill="#ff8a36"/><path fill="white" d="M19,27Q33,24 45,32V72Q34,64 19,67Z M51,32Q64,24 77,27V67Q63,64 51,72Z"/><path fill="#ff8a36" d="M61,22H70V48L65.5,44L61,48Z"/></svg>
+  <b>拾页</b><span class="muted">Leaf</span> </header>
+    <div id="filters">
+      <button data-key="all" data-icon="books">全部文章</button>
+      <button data-key="unread" data-icon="clock">待读</button>
+      <button data-key="star" data-icon="star">收藏</button>
+      <button data-key="marks" data-icon="pen">有标注</button>
+      <button data-key="done" data-icon="check">已读</button>
+    </div>
+    <details open><summary>分类</summary><div id="categories"></div></details>
+    <details open><summary>标签</summary><div id="tags"></div></details>
+  </nav>
+  <section id="library" aria-label="文章列表">
+    <header>
+      <button id="navToggle" data-icon="panel" title="切换导航 (Ctrl+Shift+B)"></button>
+      <strong id="filterName">全部文章</strong><span id="count" class="muted"></span>
+      <button class="push" id="add" title="添加文章 (Ctrl+N)" data-icon="plus"></button>
+    </header>
+    <label class="search"><span data-icon="search"></span><input id="search" type="search" placeholder="搜索文章和标注" aria-label="搜索文章和标注"><kbd>Ctrl K</kbd></label>
+    <div id="list"></div>
+  </section>
+  <footer>
+    <button id="capture" title="剪藏文章" data-icon="clip">剪藏</button>
+    <button id="sync" title="同步" data-icon="sync">同步</button>
+    <button id="vault" title="导出到 Obsidian" data-icon="books">导出</button>
+    <button id="backup" title="导入或导出书架备份" data-icon="archive">备份</button>
+  </footer>
 </aside>
 <main>
-  <header>
+  <header id="tabBar">
     <button id="collapse" data-icon="panel" title="切换书架 (Ctrl+B)"></button>
-    <div id="actions" hidden>
-      <button id="outline" data-icon="list">目录</button><button id="notes" data-icon="pen">标注</button>
-      <span id="progress" class="muted push"></span>
-      <button id="star" data-icon="star" title="收藏"></button><button id="done" data-icon="check" title="标为已读"></button>
-      <button id="export" data-icon="download" title="导出标注 Markdown"></button>
-      <button id="smaller" title="缩小字号">A−</button><button id="larger" title="增大字号">A+</button>
-    </div>
-    <button id="theme" class="push" title="切换日间和夜间模式" data-icon="moon"></button>
+    <div id="tabs" aria-label="打开的文章"></div>
+    <button id="commands" title="命令面板 (Ctrl+P)" data-icon="command"></button>
+    <button id="theme" title="切换主题" data-icon="moon"></button>
   </header>
+  <header id="actions" hidden>
+    <button id="star" data-icon="star" title="收藏"></button>
+    <button id="done" data-icon="check" title="标为已读"></button>
+    <button id="edit" data-icon="file" title="编辑文章信息"></button>
+    <button id="export" data-icon="download" title="导出标注 Markdown"></button>
+    <span id="progress" class="muted push"></span>
+    <button id="typeset" title="阅读设置" aria-label="阅读设置">Aa</button>
+    <button id="immersive" title="沉浸阅读 (F11)" data-icon="expand"></button>
+    <button id="outline" data-icon="list" title="目录 (Ctrl+O)">目录</button>
+    <button id="notes" data-icon="pen" title="标注 (Ctrl+M)">标注</button>
+    <div id="meter"></div>
+  </header>
+  <div id="workspace">
+    <div id="frame"></div>
+    <aside id="sidebar" hidden>
+      <header><strong id="sideTitle"></strong><button id="manage" class="muted push">管理目录</button>
+        <button id="hideSide" data-icon="close" title="关闭侧栏"></button></header>
+      <div id="entries"></div>
+    </aside>
+  </div>
+  <button id="exit" data-icon="shrink" title="退出沉浸阅读 (Esc)">退出沉浸</button>
   <section id="welcome">
     <div class="eyebrow">LEAF &nbsp; / &nbsp; 拾页</div>
     <h1>从书架开始阅读</h1>
@@ -31,8 +70,36 @@
     <button class="primary" id="restore" data-icon="archive">导入拾页 ZIP</button>
     <button id="sample">打开示例文章</button>
   </section>
-  <div id="frame"></div>
 </main>
+<dialog id="palette" aria-label="命令面板">
+  <label class="search"><span data-icon="command"></span><input id="commandQuery" placeholder="输入命令或文章标题" aria-label="查找命令或文章" autocomplete="off"><kbd>Esc</kbd></label>
+  <div id="results"></div>
+</dialog>
+<dialog id="settings">
+  <form method="dialog"><button class="close" title="关闭" data-icon="close"></button></form>
+  <h2>阅读设置</h2>
+  <div class="setting">主题<div class="row">
+    <button data-theme="auto">跟随系统</button><button data-theme="light">浅色</button><button data-theme="dark">深色</button>
+  </div></div>
+  <label class="setting">正文字体<select id="font"><option value="serif">宋体</option><option value="sans">黑体</option></select></label>
+  <div class="setting">字号<div class="row">
+    <button id="smaller" title="缩小字号">A−</button><output id="fontSize"></output><button id="larger" title="增大字号">A+</button>
+  </div></div>
+  <label class="setting">正文宽度<input id="width" type="range" min="440" max="1040" step="20"><output id="widthValue"></output></label>
+  <label class="setting">行间距<input id="line" type="range" min="140" max="240" step="5"><output id="lineValue"></output></label>
+  <button id="defaults" class="muted">恢复默认排版</button>
+</dialog>
+<dialog id="metadata">
+  <form method="dialog"><button class="close" title="关闭" data-icon="close"></button></form>
+  <h2>文章信息</h2>
+  <form id="editForm">
+    <label>标题<input id="name" maxlength="300"></label>
+    <label>分类<input id="cat" placeholder="多个分类用逗号分隔"></label>
+    <label>标签<input id="tag" placeholder="多个标签用逗号分隔"></label>
+    <label>摘要<textarea id="summary" rows="4"></textarea></label>
+    <button class="primary" id="saveInfo">保存修改</button>
+  </form>
+</dialog>
 <dialog id="addBox"><form method="dialog"><button class="close" title="关闭" data-icon="close"></button></form>
   <h2>添加到书架</h2>
   <div class="row"><button id="file" data-icon="file">导入 TXT / Markdown</button><button id="mandu">导入慢读标注</button></div>

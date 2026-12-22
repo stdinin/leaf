@@ -1,4 +1,5 @@
 pub mod archive;
+pub mod clip;
 pub mod library;
 pub mod mandu;
 pub mod merge;
