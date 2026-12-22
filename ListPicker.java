@@ -375,7 +375,7 @@ final class ListPicker {
     }
 
     private boolean isModeActive(int m) {
-        return !app.marked && app.category.isEmpty() && app.tag.isEmpty() && app.mode == m;
+        return !app.marked && !app.hub && app.category.isEmpty() && app.tag.isEmpty() && app.mode == m;
     }
 
     private void render() {
@@ -475,7 +475,7 @@ final class ListPicker {
                 for (Map.Entry<String, Integer> e : visibleCats) {
                     String name = e.getKey();
                     int color = colorFor(name, snap.catColors, catPos.getOrDefault(name, 0));
-                    boolean active = !app.marked && name.equals(app.category);
+                    boolean active = !app.marked && !app.hub && name.equals(app.category);
                     col.addView(buildCategoryRow(name, e.getValue(), color, active));
                 }
                 content.addView(col);
@@ -486,12 +486,12 @@ final class ListPicker {
                     LinearLayout row = app.stack(true);
                     Map.Entry<String, Integer> left = visibleCats.get(i);
                     int lc = colorFor(left.getKey(), snap.catColors, catPos.getOrDefault(left.getKey(), 0));
-                    addGridCard(row, buildCategoryCard(left.getKey(), left.getValue(), lc, !app.marked && left.getKey().equals(app.category)));
+                    addGridCard(row, buildCategoryCard(left.getKey(), left.getValue(), lc, !app.marked && !app.hub && left.getKey().equals(app.category)));
                     row.addView(new View(app), app.dp(16), 1);
                     if (i + 1 < visibleCats.size()) {
                         Map.Entry<String, Integer> right = visibleCats.get(i + 1);
                         int rc = colorFor(right.getKey(), snap.catColors, catPos.getOrDefault(right.getKey(), 0));
-                        addGridCard(row, buildCategoryCard(right.getKey(), right.getValue(), rc, !app.marked && right.getKey().equals(app.category)));
+                        addGridCard(row, buildCategoryCard(right.getKey(), right.getValue(), rc, !app.marked && !app.hub && right.getKey().equals(app.category)));
                     } else {
                         addGridCard(row, new View(app));
                     }
@@ -524,7 +524,7 @@ final class ListPicker {
                 FlowLayout flow = new FlowLayout(app, app.dp(10), app.dp(10));
                 flow.setPadding(app.dp(16), app.dp(6), app.dp(16), app.dp(18));
                 for (Map.Entry<String, Integer> e : visibleTags) {
-                    flow.addView(buildTagPill(e.getKey(), e.getValue(), !app.marked && e.getKey().equals(app.tag)));
+                    flow.addView(buildTagPill(e.getKey(), e.getValue(), !app.marked && !app.hub && e.getKey().equals(app.tag)));
                 }
                 content.addView(flow, Main.MATCH, Main.WRAP);
             }
