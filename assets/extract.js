@@ -509,7 +509,109 @@ for(const a of out.querySelectorAll('[data-pt]')){
  a.removeAttribute('data-pt')
 }
 const warning=warnings.length?'⚠ '+warnings.join('，')+'。请核对后再保存。\n':''
+const pad2=n=>String(n).padStart(2,'0')
+function fmtDate(raw){
+ if(raw==null)return ''
+ const s=String(raw).trim()
+ if(!s)return ''
+ if(/^\d{10}$/.test(s)||/^\d{13}$/.test(s)){
+  const ms=/^\d{10}$/.test(s)?Number(s)*1000:Number(s)
+  if(ms>=Date.UTC(1995,0,1)&&ms<=Date.now()+86400000*2)return new Date(ms+8*3600000).toISOString().slice(0,10)
+  return ''
+ }
+ const iso=s.match(/^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})$/)
+ if(iso){
+  const ms=Date.parse(s)
+  if(!Number.isNaN(ms)&&ms>=Date.UTC(1995,0,1)&&ms<=Date.now()+86400000*2)return new Date(ms+8*3600000).toISOString().slice(0,10)
+ }
+ const m=s.match(/(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?/)
+ if(!m)return ''
+ const y=+m[1],mo=+m[2],da=+m[3]
+ if(y<1995||y>2099||mo<1||mo>12||da<1||da>31)return ''
+ const check=new Date(Date.UTC(y,mo-1,da))
+ if(check.getUTCFullYear()!==y||check.getUTCMonth()+1!==mo||check.getUTCDate()!==da)return ''
+ return y+'-'+pad2(mo)+'-'+pad2(da)
+}
+function extractOrigDate(){
+ let edited='',published=''
+ const dateRoot=(site==='zhihu.com'&&locked&&(answerScope||target.closest('.AnswerItem,.AnswerCard,.QuestionAnswer-content,[data-answer-id],.PinItem,.Post-Main,.Post-content,article')))
+  ||(xPosts&&xPosts[0])||target.closest('article,main')||document
+ const multiZh=site==='zhihu.com'&&!!answerScope
+ const skipSel='.Comments-container,.CommentList,[class*="CommentItem"],#comments,.comments,.related,.Recommendations,.RelatedReadings,aside,nav'
+ const editRe=/(?:最后)?(?:编辑|修改|更新)(?:于|时间)?\s*[:：]?\s*(\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?)/
+ const pubRe=/(?:发布|发表|创建|写|创作)(?:于|时间)?\s*[:：]?\s*(\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?)/
+ const scanNode=el=>{
+  if(!el||el.closest(skipSel))return
+  const texts=[el.getAttribute('data-tooltip'),el.getAttribute('title'),el.getAttribute('content'),el.getAttribute('datetime'),el.textContent].filter(Boolean)
+  for(const t of texts){
+   if(t.length>240)continue
+   if(!edited){const em=t.match(editRe);if(em)edited=fmtDate(em[1])}
+   if(!published){const pm=t.match(pubRe);if(pm)published=fmtDate(pm[1])}
+  }
+ }
+ for(const el of dateRoot.querySelectorAll('.ContentItem-time,.ContentItem-time span,.ContentItem-time a,.Post-Time,time,relative-time,[data-tooltip],[class*="time"],[class*="date"],.edit-time,.update-time,meta[itemprop]')){
+  scanNode(el)
+  if(!edited&&el.matches('meta[itemprop="dateModified"]'))edited=fmtDate(el.content)
+  if(!published&&el.matches('meta[itemprop="datePublished"],meta[itemprop="dateCreated"]'))published=fmtDate(el.content)
+  if(!published&&el.matches('time[datetime],relative-time[datetime]')&&!el.closest(skipSel))published=fmtDate(el.getAttribute('datetime'))
+  if(edited&&published)break
+ }
+ if(!published&&site==='mp.weixin.qq.com'){
+  const pt=q('#publish_time');if(pt)published=fmtDate(pt.textContent)
+  if(!published){
+   for(const sc of document.querySelectorAll('script:not([src])')){
+    const m=(sc.textContent||'').match(/\bvar\s+ct\s*=\s*["']?(\d{10})["']?/)
+    if(m){published=fmtDate(m[1]);break}
+   }
+  }
+ }
+ if(!published&&site==='xiaohongshu.com'){
+  const dn=q('.bottom-container .date,.note-content .date,.date')
+  if(dn){scanNode(dn);if(!published&&!edited)published=fmtDate(dn.textContent)}
+ }
+ if(!published&&site==='bilibili.com'){
+  const bn=q('.opus-module-author__pub__text,.publish-text,.article-read-info')
+  if(bn)published=fmtDate(bn.textContent)
+ }
+ if(!multiZh){
+  if(!edited){
+   for(const sel of ['meta[property="article:modified_time"]','meta[property="og:updated_time"]','meta[name="lastmod"]','meta[itemprop="dateModified"]']){
+    const m=q(sel);if(m&&m.content){edited=fmtDate(m.content);if(edited)break}
+   }
+  }
+  if(!published){
+   for(const sel of ['meta[property="article:published_time"]','meta[name="publishdate"]','meta[name="pubdate"]','meta[itemprop="datePublished"]','meta[name="DC.date.issued"]','meta[name="parsely-pub-date"]']){
+    const m=q(sel);if(m&&m.content){published=fmtDate(m.content);if(published)break}
+   }
+  }
+  if(!edited||!published){
+   for(const sc of document.querySelectorAll('script[type="application/ld+json"]')){
+    try{
+     const walk=node=>{
+      if(!node||typeof node!=='object')return
+      if(Array.isArray(node)){node.forEach(walk);return}
+      if(!edited&&node.dateModified)edited=fmtDate(node.dateModified)
+      if(!published&&(node.datePublished||node.dateCreated))published=fmtDate(node.datePublished||node.dateCreated)
+      if(node['@graph'])walk(node['@graph'])
+     }
+     walk(JSON.parse(sc.textContent||''))
+    }catch(e){}
+    if(edited&&published)break
+   }
+  }
+  if(!published){
+   for(const sel of ['#post-date','.post-date','.publish-time','.article-time','.bar-content .time','time[datetime]']){
+    const el=q(sel)
+    if(el&&!el.closest(skipSel)){published=fmtDate(el.getAttribute('datetime')||el.textContent);if(published)break}
+   }
+  }
+ }
+ return {edited,published}
+}
+const origDate=extractOrigDate()
 const meta={}
+if(origDate.edited)meta.edited=origDate.edited
+if(origDate.published)meta.published=origDate.published
 if(site==='zhihu.com'&&locked){
  if(!out.textContent.trim()&&!images.length)return blocked('正文仍为空')
  meta.zhBodyVersion=2

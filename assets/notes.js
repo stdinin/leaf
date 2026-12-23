@@ -443,6 +443,7 @@ window.initNotes=raw=>{
   }
  }catch(e){notes=[];tombstones=[]}
  paint()
+ if(window.refreshOutlineNotes)window.refreshOutlineNotes()
 }
 function persist(next,nextDead=tombstones){
  const json=JSON.stringify(next.concat(nextDead))
@@ -451,7 +452,9 @@ function persist(next,nextDead=tombstones){
    action(res==='busy'?'正在备份或同步，请稍后再试':res==='limit'?'单篇标注超过存储上限，请先清理部分标注':'保存失败，请检查剩余空间',()=>{})
    return false
  }
- notes=next;tombstones=nextDead;dirty=true;paint();return true
+ notes=next;tombstones=nextDead;dirty=true;paint()
+ if(window.refreshOutlineNotes)window.refreshOutlineNotes()
+ return true
 }
 function save(item,id){
  const next=notes.slice()
@@ -500,6 +503,33 @@ function renderList(ids){
    if(!positions[i])make(b,'small',excerpts?'正文保存后自动定位':'位置待确认 · 点此重新定位')
    button(row,'编辑',()=>editNote(n,i))
  }
+}
+const barPalette=['#e3b920','#39ad6b','#4478f6','#e35d7b','#ea862c','#27a4b5']
+function noteBarColor(n){
+ if(n.bookmark)return '#9a9a9a'
+ if(n.manduId){
+  const c=n.sourceColor||n.bgColor||''
+  if(c&&/^#?[0-9a-f]{6,8}$/i.test(c.trim())){const h=c.trim().replace(/^#/,'');return '#'+h.slice(0,6)}
+ }
+ return barPalette[Math.max(0,Math.min(5,n.color||0))]
+}
+function fmtNoteTime(n){
+ if(n.manduCreated)return n.manduCreated
+ const ts=n.time||n.updatedAt||0
+ if(!ts)return ''
+ const d=new Date(ts),p=x=>String(x).padStart(2,'0')
+ return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds())
+}
+window.leafNotesBridge={
+ list:()=>{
+  const ids=notes.map((_,i)=>i).sort((a,b)=>(positions[a]?positions[a].start:Infinity)-(positions[b]?positions[b].start:Infinity))
+  return ids.map(i=>{
+   const n=notes[i]
+   return {index:i,text:n.text||'',memo:(n.memo||'').trim(),barColor:noteBarColor(n),timeText:fmtNoteTime(n),bookmark:!!n.bookmark,unlocated:!positions[i],excerpts}
+  })
+ },
+ jump:i=>jumpNote(i),
+ edit:i=>{if(notes[i])editNote(notes[i],i)}
 }
 window.showNotes=()=>renderList(notes.map((_,i)=>i))
 function swatches(parent,fn){

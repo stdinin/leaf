@@ -6,43 +6,65 @@ host.id='chapter-ui'
 document.body.appendChild(host)
 const ui=host.attachShadow({mode:'open'})
 ui.innerHTML=`<style>
-:host{all:initial;font:15px Song,serif;color:#282924;--paper:#fff;--accent:#222}
-button,input{background:none;color:inherit;border:none;font:inherit;cursor:pointer}
-aside,section{background:var(--paper);position:fixed;z-index:2147483646;box-shadow:0 4px 28px #0002}
-aside{bottom:12%;right:12px;border-radius:22px;border:1px solid #8884}
-aside button{padding:11px 15px;font-size:14px}
-section{top:0;right:0;width:84vw;max-width:410px;height:100vh;overflow:auto;text-align:left;animation:slide .18s ease-out;box-shadow:0 0 0 110vw #0003,0 0 18px #0002}
+:host{all:initial;font:15px Song,serif;color:#282924;--paper:#fff;--accent:#111;--muted:#888;--tint:#8882}
+button{background:none;color:inherit;border:none;font:inherit;cursor:pointer}
+section{background:var(--paper);position:fixed;top:0;right:0;width:84vw;max-width:410px;height:100vh;z-index:2147483646;display:flex;flex-direction:column;text-align:left;animation:slide .18s ease-out;box-shadow:0 0 0 110vw #0003,0 18px 36px #0002}
+section[hidden]{display:none}
 @keyframes slide{from{transform:translateX(100%)}to{transform:none}}
-header{border-bottom:1px solid #8883}
-
-header{display:flex;justify-content:space-between;padding:18px 20px;align-items:center}
-header button{color:var(--accent)}
-nav{overflow:auto;max-height:calc(100vh - 145px);overscroll-behavior:contain;padding:0 10px 18px}
-nav button{display:block;text-align:left;width:100%;padding:12px;line-height:1.5;overflow-wrap:anywhere;border-bottom:1px solid #8882}
-.current{color:var(--accent);background:#8882}
-footer{padding:12px 20px;font-size:13px;border-top:1px solid #8883}
-:host-context(.night){color:#eee;--paper:#272827;--accent:#88d7be}
-@media print{aside,section{display:none}}
-</style><aside hidden><button>☰　目录</button></aside><section hidden><header><b>文章目录</b><button>收起</button></header><nav></nav><footer><label><input type="checkbox" checked> 同时识别编号、字号和加粗的小标题</label></footer></section>`
-const bar=ui.querySelector('aside'),panel=ui.querySelector('section'),nav=ui.querySelector('nav'),smart=ui.querySelector('input')
-function close(){panel.hidden=true;bar.hidden=true}
+header{display:flex;align-items:center;gap:24px;padding:18px 20px 12px;flex:0 0 auto}
+header button{padding:4px 0;font-size:15px;color:var(--muted);position:relative}
+header button.active{color:var(--accent);font-weight:700;font-size:16px}
+header button.active::after{content:"";position:absolute;left:0;right:0;bottom:-4px;height:2px;border-radius:2px;background:var(--accent)}
+nav{flex:1 1 auto;overflow:auto;overscroll-behavior:contain;padding:4px 12px 24px}
+nav .toc-row{display:flex;align-items:center}
+nav .toc-row button:first-child{flex:1 1 auto;display:block;text-align:left;padding:11px 12px;line-height:1.5;overflow-wrap:anywhere;border-radius:8px}
+nav .toc-row .fold{flex:0 0 38px;height:38px;color:var(--muted);font-size:16px}
+nav .current{color:var(--accent);background:var(--tint)}
+.note-list{display:flex;flex-direction:column;gap:20px;padding:8px 8px 24px}
+.note-card{display:flex;flex-direction:column;gap:8px}
+.note-top{display:flex;align-items:flex-start;gap:10px}
+.note-main{flex:1 1 auto;display:flex;align-items:stretch;gap:12px;text-align:left;padding:0;min-width:0}
+.note-bar{width:3px;border-radius:2px;flex:0 0 3px}
+.note-body{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:6px}
+.note-quote{font-size:14.5px;line-height:1.62;overflow-wrap:anywhere;color:inherit}
+.note-memo{font-size:13px;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
+.note-warn{font-size:12px;color:#b87614}
+.note-edit{flex:0 0 auto;font-size:13px;color:var(--muted);padding:2px 2px 8px 8px;font-family:system-ui,-apple-system,sans-serif}
+.note-time{font-size:12px;color:var(--muted);font-family:system-ui,-apple-system,sans-serif;padding-left:2px}
+.empty{padding:48px 16px;text-align:center;color:var(--muted);font-size:14px;line-height:1.6}
+.edit-item{display:block;width:100%;text-align:left;padding:12px;border-radius:8px}
+.edit-title{padding:8px 12px;color:var(--muted);font-size:14px;line-height:1.5;margin:0}
+:host-context(.night){color:#e4e4e4;--paper:#1e1e1e;--accent:#f2f2f2;--muted:#999;--tint:#ffffff18}
+@media print{section{display:none}}
+</style><section hidden><header><button data-tab="toc" class="active">目录</button><button data-tab="notes">标注</button></header><nav></nav></section>`
+const panel=ui.querySelector('section'),nav=ui.querySelector('nav')
+const tabToc=ui.querySelector('button[data-tab="toc"]'),tabNotes=ui.querySelector('button[data-tab="notes"]')
+let activeTab='toc'
+function close(){panel.hidden=true}
 function jump(el){
  close()
- el.scrollIntoView({block:"start"})
+ el.scrollIntoView({block:'start'})
 }
-let prefs={items:{},smart:true},editing=false
+let prefs={items:{},smart:true}
 const titles=()=>Array.from(root.querySelectorAll('h1,h2,h3,h4,h5,h6,[role=heading],p,div,section,li,article > strong,article > span')).filter(el=>!el.closest('mjx-container,.leaf-tool'))
 function write(){if(window.LeafNotes&&LeafNotes.outline)LeafNotes.outline(JSON.stringify(prefs))}
 function idFor(el){
  const key=(el.innerText||'').trim().slice(0,36)
  return el.dataset.tocId+'-'+key
 }
+function updateTabLabels(){
+ const count=window.leafNotesBridge?window.leafNotesBridge.list().length:0
+ tabNotes.textContent=count?'标注 · '+count:'标注'
+ tabToc.className=activeTab==='toc'?'active':''
+ tabNotes.className=activeTab==='notes'?'active':''
+}
 function editor(el){
  const key=idFor(el)
+ activeTab='toc';updateTabLabels()
  panel.hidden=false;nav.textContent=''
- const name=document.createElement('p');name.textContent=el.innerText.trim().slice(0,90);nav.appendChild(name)
+ const name=document.createElement('p');name.className='edit-title';name.textContent=el.innerText.trim().slice(0,90);nav.appendChild(name)
  for(const level of [1,2,3,4,5,6,0,-1]){
-    const b=document.createElement('button')
+    const b=document.createElement('button');b.className='edit-item'
     b.textContent=level===0?'不列入目录':level<0?'恢复自动识别':'设为 '+level+' 级标题'
     b.onclick=()=>{if(level<0)delete prefs.items[key];else prefs.items[key]=level;write();show()}
     nav.appendChild(b)
@@ -50,7 +72,6 @@ function editor(el){
 }
 window.initOutline=raw=>{
  try{if(raw)prefs=JSON.parse(raw)}catch(e){}
- smart.checked=prefs.smart!==false
 }
 window.addHeading=el=>{
  const line=el.closest('p,h1,h2,h3,h4,h5,h6,li,section,div')
@@ -62,12 +83,13 @@ function collect(){
  const base=parseFloat(getComputedStyle(root).fontSize)
  const els=titles()
  els.forEach((el,i)=>el.dataset.tocId=i)
+ const smartOn=prefs.smart!==false
  for(const el of els){
     if(el.closest('table,pre,code,blockquote,nav,.footnotes,.formula,mjx-container')||!el.getClientRects().length)continue
     const native=el.matches('h1,h2,h3,h4,h5,h6,[role=heading]')
     const manual=prefs.items[idFor(el)]
     if(manual===0)continue
-    if(!native&&!manual&&(!smart.checked||el.querySelector('p,div,section,h1,h2,h3,h4,h5,h6,ul,ol,li,table,img,pre')))continue
+    if(!native&&!manual&&(!smartOn||el.querySelector('p,div,section,h1,h2,h3,h4,h5,h6,ul,ol,li,table,img,pre')))continue
     const title=el.innerText.trim().replace(/\s+/g,' ')
     if(!title)continue
     if(manual){items.push({el,title,level:manual,manual:true});continue}
@@ -96,8 +118,8 @@ function collect(){
  for(const x of items)if(!x.manual)x.level=Math.min(6,x.native?x.level-minNative+1:x.level||1+ranks.indexOf(x.size))
  return items
 }
-function show(){
- panel.hidden=false;bar.hidden=true;nav.textContent=''
+function renderToc(){
+ nav.textContent=''
  const items=collect(),arr=[{el:document.getElementById('headline')||root,title:'回到开头',level:0},...items]
  let current=0,skip=0
  arr.forEach((x,i)=>{if(x.el.getBoundingClientRect().top<innerHeight*.25)current=i})
@@ -105,15 +127,15 @@ function show(){
  arr.forEach((x,i)=>{
     if(skip&&x.level>skip)return
     skip=0
-    const row=document.createElement('div');row.style.display='flex';row.style.alignItems='center'
+    const row=document.createElement('div');row.className='toc-row'
     const b=document.createElement('button');b.textContent=x.title
     const d=Math.max(0,x.level-1)
     b.style.paddingLeft=(12+d*16)+'px'
     if(!d)b.style.fontWeight=600
-    b.onclick=()=>i&&editing?editor(x.el):jump(x.el)
+    b.onclick=()=>jump(x.el)
     row.appendChild(b)
     if(i&&arr[i+1]&&arr[i+1].level>x.level){
-       const fold=document.createElement('button');fold.style.width='42px'
+       const fold=document.createElement('button');fold.className='fold'
        const key=idFor(x.el),collapsed=(prefs.fold||{})[key]
        fold.textContent=collapsed?'›':'⌄';fold.setAttribute('aria-label',collapsed?'展开章节':'折叠章节')
        if(collapsed)skip=x.level
@@ -123,19 +145,57 @@ function show(){
     if(current===i)active=b
     nav.appendChild(row)
  })
- if(!items.length)nav.append('选中文字后点「目录」，可手动添加标题。')
+ if(!items.length){
+    const hint=document.createElement('div');hint.className='empty';hint.textContent='本文暂无章节标题；选中文字后点「目录」可手动添加。'
+    nav.appendChild(hint)
+ }
  if(active){active.className='current';nav.scrollTop=Math.max(0,active.offsetTop-nav.clientHeight/2)}
 }
-const change=document.createElement('button');change.textContent='编辑'
-ui.querySelector('header').insertBefore(change,ui.querySelector('header button'))
-change.onclick=()=>{editing=!editing;change.textContent=editing?'完成':'编辑';show()}
-window.showOutline=()=>{editing=false;change.textContent="编辑";if(window.dismissNotes)window.dismissNotes();show()}
+function renderNotes(){
+ nav.textContent=''
+ const list=window.leafNotesBridge?window.leafNotesBridge.list():[]
+ if(!list.length){
+    const hint=document.createElement('div');hint.className='empty';hint.textContent='暂无标注。长按正文选中文字，即可添加高亮、划线或笔记。'
+    nav.appendChild(hint)
+    return
+ }
+ const wrap=document.createElement('div');wrap.className='note-list'
+ for(const item of list){
+    const card=document.createElement('div');card.className='note-card'
+    const top=document.createElement('div');top.className='note-top'
+    const main=document.createElement('button');main.className='note-main'
+    const bar=document.createElement('span');bar.className='note-bar';bar.style.background=item.barColor
+    const body=document.createElement('div');body.className='note-body'
+    const q=document.createElement('div');q.className='note-quote';q.textContent=item.text
+    body.appendChild(q)
+    if(item.memo){const m=document.createElement('div');m.className='note-memo';m.textContent=item.memo;body.appendChild(m)}
+    if(item.unlocated){const w=document.createElement('div');w.className='note-warn';w.textContent=item.excerpts?'正文保存后自动定位':'位置待确认 · 点此重新定位';body.appendChild(w)}
+    main.appendChild(bar);main.appendChild(body)
+    main.onclick=()=>{close();if(window.leafNotesBridge)window.leafNotesBridge.jump(item.index)}
+    const editBtn=document.createElement('button');editBtn.className='note-edit';editBtn.textContent='编辑'
+    editBtn.onclick=()=>{close();if(window.leafNotesBridge)window.leafNotesBridge.edit(item.index)}
+    top.appendChild(main);top.appendChild(editBtn)
+    card.appendChild(top)
+    if(item.timeText){const tm=document.createElement('div');tm.className='note-time';tm.textContent=item.timeText;card.appendChild(tm)}
+    wrap.appendChild(card)
+ }
+ nav.appendChild(wrap)
+}
+function show(){
+ panel.hidden=false
+ updateTabLabels()
+ if(activeTab==='notes')renderNotes();else renderToc()
+}
+tabToc.onclick=()=>{activeTab='toc';show()}
+tabNotes.onclick=()=>{activeTab='notes';show()}
+window.showOutline=()=>{activeTab='toc';if(window.dismissNotes)window.dismissNotes();show()}
+window.showOutlineNotes=()=>{activeTab='notes';if(window.dismissNotes)window.dismissNotes();show()}
+window.refreshOutlineNotes=()=>{if(!panel.hidden){updateTabLabels();if(activeTab==='notes')renderNotes()}}
 window.dismissOutline=()=>{const was=!panel.hidden;close();return was}
 window.outlineOpen=()=>!panel.hidden
 let x0=0
 panel.addEventListener('touchstart',e=>x0=e.touches[0].clientX)
 panel.addEventListener('touchend',e=>{if(e.changedTouches[0].clientX-x0>46)close()})
-bar.onclick=show;smart.onchange=()=>{prefs.smart=smart.checked;write();show()};ui.querySelector('header button:last-child').onclick=close
 for(const event of ['click','touchstart','touchmove','touchend','pointerdown','pointerup'])host.addEventListener(event,e=>e.stopPropagation())
 document.addEventListener('click',e=>{if(e.target!==host&&!panel.hidden){e.stopImmediatePropagation();e.preventDefault();close()}},true)
 close()

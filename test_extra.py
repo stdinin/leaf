@@ -19,9 +19,21 @@ with sync_playwright() as pl:
  load();p.evaluate('showOutline()')
  titles=p.locator('nav div button:first-child')
  assert titles.all_text_contents()==['回到开头','标题一','小节','标题二']
+ # Verify minimalist TOC: no Edit/Close header buttons, no bottom smart checkbox, no horizontal borders
+ assert p.locator('#chapter-ui').evaluate('el=>!el.shadowRoot.querySelector("footer")')
+ assert p.locator('#chapter-ui').evaluate('el=>[...el.shadowRoot.querySelectorAll("header button")].map(b=>b.textContent)')==['目录','标注']
+ assert p.locator('#chapter-ui').evaluate('el=>getComputedStyle(el.shadowRoot.querySelector("nav .toc-row button")).borderBottomStyle')=='none'
  p.get_by_label('折叠章节').first.click()
  assert '小节' not in titles.all_text_contents()
  p.get_by_label('展开章节').first.click()
+ # Verify Notes tab right beside TOC
+ p.evaluate("""()=>initNotes(JSON.stringify([{id:'n1',text:'标题一',memo:'测试想法',color:2,time:1713672335000}]))""")
+ p.locator('#chapter-ui').evaluate('el=>el.shadowRoot.querySelector("button[data-tab=notes]").click()')
+ assert p.locator('#chapter-ui').evaluate('el=>el.shadowRoot.querySelector("button[data-tab=notes]").textContent')=='标注 · 1'
+ assert p.locator('#chapter-ui').evaluate('el=>el.shadowRoot.querySelector(".note-quote").textContent')=='标题一'
+ assert p.locator('#chapter-ui').evaluate('el=>el.shadowRoot.querySelector(".note-memo").textContent')=='测试想法'
+ assert p.locator('#chapter-ui').evaluate('el=>el.shadowRoot.querySelector(".note-time").textContent.startsWith("2024-")')
+ p.locator('#chapter-ui').evaluate('el=>el.shadowRoot.querySelector("button[data-tab=toc]").click()')
  p.evaluate('addHeading(document.querySelectorAll("article p")[3])')
  p.get_by_text('设为 3 级标题').click()
  raw=p.evaluate('window.outline')
