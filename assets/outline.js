@@ -8,20 +8,21 @@ const ui=host.attachShadow({mode:'open'})
 ui.innerHTML=`<style>
 :host{all:initial;font:15px Song,serif;color:#282924;--paper:#fff;--accent:#111;--muted:#888;--tint:#8882}
 button{background:none;color:inherit;border:none;font:inherit;cursor:pointer}
-section{background:var(--paper);position:fixed;top:0;right:0;width:84vw;max-width:410px;height:100vh;z-index:2147483646;display:flex;flex-direction:column;text-align:left;animation:slide .18s ease-out;box-shadow:0 0 0 110vw #0003,0 18px 36px #0002}
+section{background:var(--paper);position:fixed;top:0;right:0;width:84vw;max-width:380px;height:100vh;z-index:2147483646;display:flex;flex-direction:column;text-align:left;border-radius:18px 0 0 18px;animation:slide .22s cubic-bezier(.2,.8,.25,1);box-shadow:0 0 0 110vw #0003,0 18px 36px #0002}
 section[hidden]{display:none}
 @keyframes slide{from{transform:translateX(100%)}to{transform:none}}
-header{display:flex;align-items:center;gap:24px;padding:18px 20px 12px;flex:0 0 auto}
+header{display:flex;align-items:center;gap:24px;padding:18px 20px 12px;flex:0 0 auto;border-bottom:1px solid var(--tint)}
 header button{padding:4px 0;font-size:15px;color:var(--muted);position:relative}
-header button.active{color:var(--accent);font-weight:700;font-size:16px}
+header button.active{color:var(--accent);font-weight:700}
 header button.active::after{content:"";position:absolute;left:0;right:0;bottom:-4px;height:2px;border-radius:2px;background:var(--accent)}
 nav{flex:1 1 auto;overflow:auto;overscroll-behavior:contain;padding:4px 12px 24px}
 nav .toc-row{display:flex;align-items:center}
-nav .toc-row button:first-child{flex:1 1 auto;display:block;text-align:left;padding:11px 12px;line-height:1.5;overflow-wrap:anywhere;border-radius:8px}
-nav .toc-row .fold{flex:0 0 38px;height:38px;color:var(--muted);font-size:16px}
-nav .current{color:var(--accent);background:var(--tint)}
-.note-list{display:flex;flex-direction:column;gap:20px;padding:8px 8px 24px}
-.note-card{display:flex;flex-direction:column;gap:8px}
+nav .toc-row button:first-child{flex:1 1 auto;display:block;text-align:left;padding:11px 12px;line-height:1.5;overflow-wrap:anywhere;border-radius:10px}
+nav .toc-row button:active,nav .edit-item:active{background:var(--tint)}
+nav .toc-row .fold{flex:0 0 38px;height:38px;color:var(--muted);font-size:16px;border-radius:10px}
+nav .current{color:var(--accent);background:var(--tint);box-shadow:inset 3px 0 0 var(--accent);font-weight:600}
+.note-list{display:flex;flex-direction:column;gap:10px;padding:12px 4px 24px}
+.note-card{display:flex;flex-direction:column;gap:8px;background:var(--tint);border-radius:12px;padding:12px 14px}
 .note-top{display:flex;align-items:flex-start;gap:10px}
 .note-main{flex:1 1 auto;display:flex;align-items:stretch;gap:12px;text-align:left;padding:0;min-width:0}
 .note-bar{width:3px;border-radius:2px;flex:0 0 3px}
@@ -29,10 +30,10 @@ nav .current{color:var(--accent);background:var(--tint)}
 .note-quote{font-size:14.5px;line-height:1.62;overflow-wrap:anywhere;color:inherit}
 .note-memo{font-size:13px;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
 .note-warn{font-size:12px;color:#b87614}
-.note-edit{flex:0 0 auto;font-size:13px;color:var(--muted);padding:2px 2px 8px 8px;font-family:system-ui,-apple-system,sans-serif}
-.note-time{font-size:12px;color:var(--muted);font-family:system-ui,-apple-system,sans-serif;padding-left:2px}
+.note-edit{flex:0 0 auto;font-size:12.5px;color:var(--muted);padding:4px 10px;border-radius:999px;background:var(--paper);font-family:system-ui,-apple-system,sans-serif}
+.note-time{font-size:12px;color:var(--muted);font-family:system-ui,-apple-system,sans-serif;padding-left:15px}
 .empty{padding:48px 16px;text-align:center;color:var(--muted);font-size:14px;line-height:1.6}
-.edit-item{display:block;width:100%;text-align:left;padding:12px;border-radius:8px}
+.edit-item{display:block;width:100%;text-align:left;padding:12px;border-radius:10px}
 .edit-title{padding:8px 12px;color:var(--muted);font-size:14px;line-height:1.5;margin:0}
 :host-context(.night){color:#e4e4e4;--paper:#1e1e1e;--accent:#f2f2f2;--muted:#999;--tint:#ffffff18}
 @media print{section{display:none}}

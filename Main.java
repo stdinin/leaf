@@ -43,9 +43,11 @@ public class Main extends Activity {
         GradientDrawable b=new GradientDrawable();b.setColor(color);b.setCornerRadius(dp(r));return b;
     }
     // Touch feedback for tappable rows and text actions.
-    void pressable(View v,int radius){
+    void pressable(View v,int radius){pressable(v,radius,Color.TRANSPARENT);}
+    void pressable(View v,int radius,int content){
         v.setBackground(new android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(dark?0x22ffffff:0x14000000),null,shape(Color.WHITE,radius)));
+            android.content.res.ColorStateList.valueOf(dark?0x22ffffff:0x14000000),
+            content==Color.TRANSPARENT?null:shape(content,radius),shape(Color.WHITE,radius)));
     }
     LinearLayout stack(boolean horizontal){
         LinearLayout l=new LinearLayout(this);l.setOrientation(horizontal?0:1);
@@ -480,7 +482,7 @@ public class Main extends Activity {
             });col.addView(r,MATCH,dp(48));
         }
         ScrollView sc=new ScrollView(this);sc.addView(col);dlg.setContentView(sc);
-        Window w=dlg.getWindow();w.setGravity(Gravity.LEFT);w.setBackgroundDrawable(shape(PAPER,0));w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.32f);
+        Window w=dlg.getWindow();w.setGravity(Gravity.LEFT);w.setBackgroundDrawable(shape(Color.TRANSPARENT,0));w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.32f);
         dlg.setCanceledOnTouchOutside(true);dlg.show();immersive(w);w.setLayout(Math.min(dp(290),(int)(getResources().getDisplayMetrics().widthPixels*.8)),MATCH);
     }
     void listOptions(){
@@ -2407,7 +2409,7 @@ public class Main extends Activity {
     }
     View circleStepBtn(String symbol,Runnable click){
         TextView btn=label(symbol,16,INK,false);btn.setGravity(Gravity.CENTER);
-        GradientDrawable ring=shape(Color.TRANSPARENT,15);ring.setStroke(dp(1),dark?0xff555555:0xff888888);
+        GradientDrawable ring=shape(Color.TRANSPARENT,15);ring.setStroke(dp(1),dark?0xff3d3d3d:0xffdcdcdc);
         btn.setBackground(new android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(dark?0x22ffffff:0x16000000),ring,shape(Color.WHITE,15)));
         btn.setOnClickListener(v->click.run());
@@ -2416,10 +2418,13 @@ public class Main extends Activity {
     Runnable seek(LinearLayout panel,String name,String key,int min,int max,int def,java.util.function.IntFunction<String> fmt){
         LinearLayout head=stack(true);head.setPadding(0,dp(10),0,dp(3));
         TextView title=label(name,14,INK,false);stretch(head,title);
-        TextView val=label(fmt.apply(prefs.getInt(key,def)),14,INK,false);head.addView(val);
+        TextView val=label(fmt.apply(prefs.getInt(key,def)),13,MUTED,false);head.addView(val);
         panel.addView(head);
         LinearLayout row=stack(true);
         SeekBar b=new SeekBar(this);b.setMax(max-min);
+        android.content.res.ColorStateList tint=android.content.res.ColorStateList.valueOf(INK);
+        b.setProgressTintList(tint);b.setThumbTintList(tint);
+        b.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(dark?0xff3a3a3a:0xffe2e2e2));
         final boolean[] syncing={false};
         Runnable applyStep=()->{
             int cur=prefs.getInt(key,def);
@@ -2479,13 +2484,13 @@ public class Main extends Activity {
         Dialog dlg=new Dialog(this,dark?android.R.style.Theme_Material_Dialog_NoActionBar:android.R.style.Theme_Material_Light_Dialog_NoActionBar);
         Window w=dlg.getWindow();w.setBackgroundDrawable(shape(Color.TRANSPARENT,0));w.setGravity(Gravity.BOTTOM);w.setDimAmount(.14f);
         LinearLayout sheet=stack(false);GradientDrawable bg=shape(PAPER,0);
-        float r=dp(18);bg.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});sheet.setBackground(bg);
+        float r=dp(20);bg.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});sheet.setBackground(bg);
         View grip=new View(this);grip.setBackground(shape(dark?0xff3c3c3c:0xffdcdcdc,4));
         LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(dp(42),dp(4));gp.gravity=Gravity.CENTER_HORIZONTAL;gp.topMargin=dp(8);sheet.addView(grip,gp);
 
         List<Runnable> syncAll=new ArrayList<>();
         FrameLayout header=new FrameLayout(this);
-        TextView heading=label("排版设置",16,INK,true);heading.setGravity(Gravity.CENTER);
+        TextView heading=label("排版设置",17,INK,true);heading.setGravity(Gravity.CENTER);
         header.addView(heading,new FrameLayout.LayoutParams(WRAP,WRAP,Gravity.CENTER));
         TextView resetBtn=label("恢复默认",13,MUTED,true);resetBtn.setPadding(dp(12),dp(7),dp(12),dp(7));pressable(resetBtn,14);
         resetBtn.setOnClickListener(v->{resetTypography();for(Runnable fn:syncAll)fn.run();});
@@ -2502,7 +2507,7 @@ public class Main extends Activity {
         TextView fontVal=label(currentFontLabel(),13,MUTED,false);fontVal.setPadding(0,dp(3),0,0);
         fontTxt.addView(fontVal);
         stretch(fontRow,fontTxt);
-        ImageView importBtn=icon("folder","导入本地字体",40,INK,()->filePicker(IMPORT_FONT,"","*/*"));pad(importBtn,9,9);
+        ImageView importBtn=icon("folder","导入本地字体",40,INK,()->filePicker(IMPORT_FONT,"","*/*"));pad(importBtn,9,9);pressable(importBtn,20,SURFACE);
         fontRow.addView(importBtn);
         fontRow.setOnClickListener(v->pickFontDialog());
         syncAll.add(()->fontVal.setText(currentFontLabel()));
@@ -2527,7 +2532,7 @@ public class Main extends Activity {
             if(activePaper==3&&!dark)activePaper=0;
             for(int i=0;i<paperIdx.length;i++){
                 int pi=paperIdx[i];
-                GradientDrawable g=shape(papers[pi],10);
+                GradientDrawable g=shape(papers[pi],12);
                 boolean on=pi==activePaper;
                 g.setStroke(dp(on?2:1),on?(dark?0xffe0e0e0:0xff1a1a1a):(dark?0xff363636:0xffdddddd));
                 swatches[i].setBackground(g);
@@ -2536,7 +2541,7 @@ public class Main extends Activity {
         for(int i=0;i<paperIdx.length;i++){
             int pi=paperIdx[i];
             TextView b=label(titles[i],13,pi==3?Color.WHITE:0xff1a1a1a,true);
-            b.setGravity(Gravity.CENTER);b.setPadding(0,dp(10),0,dp(10));
+            b.setGravity(Gravity.CENTER);b.setPadding(0,dp(11),0,dp(11));
             b.setOnClickListener(v->{
                 boolean wasDark=dark;
                 if(pi==3)prefs.edit().putInt("appearance",2).apply();
@@ -2569,6 +2574,12 @@ public class Main extends Activity {
         LinearLayout indentRow=stack(true);indentRow.setPadding(0,dp(10),0,dp(4));
         stretch(indentRow,label("首行缩进（两字符）",14,INK,false));
         Switch indentSw=new Switch(this);
+        indentSw.setThumbTintList(new android.content.res.ColorStateList(
+            new int[][]{{android.R.attr.state_checked},{}},
+            new int[]{dark?0xff141414:Color.WHITE,dark?0xff8a8a8a:0xffbdbdbd}));
+        indentSw.setTrackTintList(new android.content.res.ColorStateList(
+            new int[][]{{android.R.attr.state_checked},{}},
+            new int[]{dark?0xffe0e0e0:0xff242424,dark?0xff3a3a3a:0xffe2e2e2}));
         final boolean[] syncingSw={false};
         Runnable syncIndent=()->{syncingSw[0]=true;indentSw.setChecked(flag("indent",""));syncingSw[0]=false;};
         indentSw.setOnCheckedChangeListener((x,val)->{
@@ -2587,25 +2598,27 @@ public class Main extends Activity {
         sheet.addView(settingsScroll,new LinearLayout.LayoutParams(MATCH,WRAP,1f));
 
         // Bottom 2-tab switcher: 字体 | 页面
-        sheet.addView(rule(),MATCH,1);
-        LinearLayout tabs=stack(true);
+        LinearLayout tabsWrap=stack(false);tabsWrap.setPadding(dp(20),dp(8),dp(20),dp(14));
+        LinearLayout tabs=stack(true);tabs.setBackground(shape(SURFACE,14));tabs.setPadding(dp(3),dp(3),dp(3),dp(3));
         TextView tFont=label("字体",14,INK,true),tPage=label("页面",14,MUTED,false);
         tFont.setGravity(Gravity.CENTER);tPage.setGravity(Gravity.CENTER);
-        pressable(tFont,0);pressable(tPage,0);
         Runnable syncTabs=()->{
             boolean onFont=typographyTab==0;
             fontTab.setVisibility(onFont?View.VISIBLE:View.GONE);
             pageTab.setVisibility(onFont?View.GONE:View.VISIBLE);
-            tFont.setTextColor(onFont?INK:MUTED);
-            tPage.setTextColor(onFont?MUTED:INK);
+            tFont.setTextColor(onFont?(dark?0xff141414:Color.WHITE):MUTED);
+            tPage.setTextColor(onFont?MUTED:(dark?0xff141414:Color.WHITE));
+            tFont.setBackground(onFont?shape(dark?0xffe0e0e0:0xff242424,11):null);
+            tPage.setBackground(onFont?null:shape(dark?0xffe0e0e0:0xff242424,11));
             tFont.setTypeface(prefs.getBoolean("system",false)?(onFont?Typeface.DEFAULT_BOLD:Typeface.DEFAULT):(onFont?bold:regular));
             tPage.setTypeface(prefs.getBoolean("system",false)?(onFont?Typeface.DEFAULT:Typeface.DEFAULT_BOLD):(onFont?regular:bold));
         };
         tFont.setOnClickListener(v->{typographyTab=0;syncTabs.run();});
         tPage.setOnClickListener(v->{typographyTab=1;syncTabs.run();});
-        tabs.addView(tFont,new LinearLayout.LayoutParams(0,dp(46),1));
-        tabs.addView(tPage,new LinearLayout.LayoutParams(0,dp(46),1));
-        sheet.addView(tabs,MATCH,dp(46));
+        tabs.addView(tFont,new LinearLayout.LayoutParams(0,dp(40),1));
+        tabs.addView(tPage,new LinearLayout.LayoutParams(0,dp(40),1));
+        tabsWrap.addView(tabs,MATCH,dp(46));
+        sheet.addView(tabsWrap,MATCH,WRAP);
         syncTabs.run();
 
         refreshTypographyUi=()->{for(Runnable fn:syncAll)fn.run();};
@@ -3402,7 +3415,9 @@ public class Main extends Activity {
         if(readerListDlg!=null&&readerListDlg.isShowing())return;
         Dialog dlg=new Dialog(this,dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
         readerListDlg=dlg;
-        LinearLayout root=stack(false);root.setBackgroundColor(PAPER);
+        LinearLayout root=stack(false);
+        GradientDrawable rootBg=shape(PAPER,0);float rr=dp(18);
+        rootBg.setCornerRadii(new float[]{0,0,rr,rr,rr,rr,0,0});root.setBackground(rootBg);
         root.setOnApplyWindowInsetsListener((view,insets)->{
             int top=0;
             if(android.os.Build.VERSION.SDK_INT>=28&&insets.getDisplayCutout()!=null)
@@ -3415,9 +3430,10 @@ public class Main extends Activity {
         });
         String scopeTitle=!query.isEmpty()?"搜索结果":!tag.isEmpty()?"# "+tag:!category.isEmpty()?category:mode==0?"全部文章":filters[mode];
         LinearLayout head=stack(true);head.setPadding(dp(18),dp(12),dp(10),dp(12));
-        TextView titleView=label(scopeTitle,16,INK,true);titleView.setSingleLine();titleView.setEllipsize(TextUtils.TruncateAt.END);
+        TextView titleView=label(scopeTitle,17,INK,true);titleView.setSingleLine();titleView.setEllipsize(TextUtils.TruncateAt.END);
         stretch(head,titleView);
-        TextView countView=label("",12,MUTED,false);countView.setPadding(dp(6),0,dp(8),0);head.addView(countView);
+        TextView countView=label("",12,MUTED,true);countView.setPadding(dp(8),dp(3),dp(8),dp(3));
+        countView.setBackground(shape(SURFACE,10));head.addView(countView);
         TextView backShelf=label("书架",13,MUTED,true);backShelf.setPadding(dp(10),dp(6),dp(10),dp(6));pressable(backShelf,12);
         backShelf.setOnClickListener(v->{dlg.dismiss();home();});
         head.addView(backShelf);
@@ -3468,6 +3484,11 @@ public class Main extends Activity {
             runOnUiThread(()->{
                 if(!dlg.isShowing()||isDestroyed())return;
                 countView.setText(dirs.size()+" 篇");
+                if(dirs.isEmpty()){
+                    TextView empty=label("这里还没有文章",14,MUTED,false);
+                    empty.setGravity(Gravity.CENTER);empty.setPadding(dp(20),dp(48),dp(20),dp(20));
+                    root.addView(empty,MATCH,WRAP);
+                }
                 lv.setAdapter(new BaseAdapter(){
                     public int getCount(){return dirs.size();}
                     public Object getItem(int i){return dirs.get(i);}
@@ -3477,7 +3498,7 @@ public class Main extends Activity {
                         boolean active=id.equals(curId),done=flag("done",id);
                         LinearLayout wrap=stack(false);wrap.setPadding(dp(10),dp(3),dp(10),dp(3));
                         LinearLayout row=stack(false);row.setPadding(dp(12),dp(10),dp(12),dp(10));
-                        if(active)row.setBackground(shape(SURFACE,10));else pressable(row,10);
+                        pressable(row,12,active?SURFACE:Color.TRANSPARENT);
                         TextView t=label(title(m,id),15,active?INK:(done?MUTED:INK),active);
                         t.setMaxLines(2);t.setEllipsize(TextUtils.TruncateAt.END);t.setLineSpacing(0,1.22f);
                         row.addView(t);
@@ -3485,6 +3506,8 @@ public class Main extends Activity {
                         if(flag("star",id))sub.append("★ ");
                         String src=m.optString("source");
                         if(!src.isEmpty())sub.append(src);
+                        String od=originalDate(m,null);
+                        if(!od.isEmpty()){if(sub.length()>0)sub.append(" · ");sub.append(od);}
                         int pct=prefs.getInt("pct"+id,0);
                         if(pct>0){if(sub.length()>0)sub.append(" · ");sub.append(pct).append("%");}
                         if(sub.length()>0){
@@ -3528,8 +3551,11 @@ public class Main extends Activity {
                     public long getItemId(int i){return i;}
                     public View getView(int i,View old,ViewGroup parent){
                         boolean selected=docs.get(i).getName().equals(reading);
-                        TextView t=label(names.get(i),15,INK,selected);pad(t,16,16);t.setMaxLines(3);
-                        t.setBackgroundColor(selected?SURFACE:Color.TRANSPARENT);return t;
+                        TextView t=label(names.get(i),15,selected?INK:(flag("done",docs.get(i).getName())?MUTED:INK),selected);
+                        pad(t,14,12);t.setMaxLines(3);t.setEllipsize(TextUtils.TruncateAt.END);t.setLineSpacing(0,1.22f);
+                        pressable(t,12,selected?SURFACE:Color.TRANSPARENT);
+                        LinearLayout wrap=stack(false);wrap.setPadding(dp(8),dp(2),dp(8),dp(2));
+                        wrap.addView(t,MATCH,WRAP);return wrap;
                     }
                 });
                 list.setSelection(Math.max(0,docs.indexOf(current)));
