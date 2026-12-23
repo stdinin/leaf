@@ -19,7 +19,8 @@ window.readerChrome=shown=>{
  doc.classList.toggle('reader-clean',clean)
  move(before)
 }
-window.layout=(night,color,size,line,margin,sans,tabletWidth)=>{
+let customFontUrl=''
+window.layout=(night,color,size,line,margin,sans,tabletWidth,opts)=>{
  const before=spot(),was=doc.classList.contains('night')
  doc.classList.toggle('night',night)
  doc.style.backgroundColor=color
@@ -27,7 +28,29 @@ window.layout=(night,color,size,line,margin,sans,tabletWidth)=>{
  doc.style.lineHeight=line/100
  doc.style.setProperty('--gap',margin+'px')
  if(tabletWidth)doc.style.setProperty('--tablet-width',tabletWidth+'px')
- doc.style.fontFamily=sans?'system-ui':'Song,serif'
+ const o=opts&&typeof opts==='object'?opts:{}
+ const font=typeof o.font==='number'?o.font:(sans?1:0)
+ const cf=typeof o.customFont==='string'?o.customFont:''
+ if(font===3&&cf){
+  if(cf!==customFontUrl){
+   customFontUrl=cf
+   let st=document.getElementById('leaf-custom-font')
+   if(!st){st=document.createElement('style');st.id='leaf-custom-font';document.head.appendChild(st)}
+   st.textContent='@font-face{font-family:"LeafCustom";src:url("'+cf.replace(/"/g,'\\"')+'");font-display:swap}'
+  }
+  doc.style.fontFamily='"LeafCustom",Song,serif'
+  if(document.fonts&&document.fonts.load)document.fonts.load('1em "LeafCustom"').then(()=>move(before)).catch(()=>{})
+ }else{
+  doc.style.fontFamily=font===1?'system-ui,-apple-system,sans-serif':font===2?'Georgia,"Noto Serif CJK SC",serif':'Song,serif'
+ }
+ const para=typeof o.para==='number'?o.para:11
+ doc.style.setProperty('--para',(para/10).toFixed(1)+'em')
+ const letter=typeof o.letter==='number'?o.letter:0
+ doc.style.setProperty('--ls',(letter/100).toFixed(2)+'em')
+ doc.style.setProperty('--align',o.align===1?'left':'justify')
+ const weight=typeof o.weight==='number'?o.weight:400
+ doc.style.setProperty('--weight',String(weight))
+ doc.classList.toggle('leaf-indent',!!o.indent)
  move(before)
  if(was!==!!night)paint()
 }

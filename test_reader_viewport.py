@@ -31,5 +31,23 @@ with sync_playwright() as play:
     assert page.locator("body").evaluate("(el)=>getComputedStyle(el).maxWidth")=="880px"
     page.set_viewport_size({"width":700,"height":840})
     assert page.locator("body").evaluate("(el)=>getComputedStyle(el).maxWidth")=="670px"
-    print("PASS phone/tablet width, full-screen reading and toolbar toggle affordance")
+    # Verify extended typography controls (paragraph spacing, letter spacing, alignment, weight, font, indent) and reset defaults
+    page.evaluate("window.layout(false,'#eceeef',22,180,32,false,820,{font:2,para:20,letter:8,align:1,weight:600,indent:true})")
+    assert page.locator("#article p").first.evaluate("(el)=>getComputedStyle(el).marginBottom")=="44px"
+    assert page.locator("#article p").nth(1).evaluate("(el)=>getComputedStyle(el).marginTop")=="44px"
+    assert float(page.locator("body").evaluate("(el)=>parseFloat(getComputedStyle(el).letterSpacing)"))>1.5
+    assert page.locator("body").evaluate("(el)=>getComputedStyle(el).textAlign")=="left"
+    assert page.locator("body").evaluate("(el)=>getComputedStyle(el).fontWeight")=="600"
+    assert page.locator("#article p").first.evaluate("(el)=>getComputedStyle(el).textIndent")=="44px"
+    assert "Noto Serif" in page.locator("html").evaluate("(el)=>el.style.fontFamily")
+    # Verify custom imported font injection (@font-face + fallback to Song)
+    page.evaluate("window.layout(false,'#ffffff',20,162,25,false,820,{font:3,customFont:'custom-font/Demo.ttf?v=1',para:11,letter:0,align:0,weight:400,indent:false})")
+    assert "LeafCustom" in page.locator("html").evaluate("(el)=>el.style.fontFamily")
+    assert "custom-font/Demo.ttf?v=1" in page.locator("#leaf-custom-font").evaluate("(el)=>el.textContent")
+    page.evaluate("window.layout(false,'#ffffff',20,162,25,false,820,{font:0,para:11,letter:0,align:0,weight:400,indent:false})")
+    assert page.locator("html").evaluate("(el)=>el.style.fontFamily")=="Song, serif"
+    assert page.locator("#article p").first.evaluate("(el)=>getComputedStyle(el).marginBottom")=="22px"
+    assert page.locator("body").evaluate("(el)=>getComputedStyle(el).textAlign")=="justify"
+    assert page.locator("#article p").first.evaluate("(el)=>getComputedStyle(el).textIndent")=="0px"
+    print("PASS phone/tablet width, full-screen reading, extended typography and toolbar toggle affordance")
     browser.close()

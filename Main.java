@@ -1910,6 +1910,15 @@ public class Main extends Activity {
                     if(url.equals(OFFLINE+"Regular.ttf")||url.equals(OFFLINE+"Bold.ttf")||url.equals(OFFLINE+"math.js")){
                         try{return new WebResourceResponse(url.endsWith("js")?"application/javascript":"font/ttf",null,getAssets().open(url.substring(OFFLINE.length())));}catch(Exception ignored){}
                     }
+                    if(url.startsWith(OFFLINE+"custom-font/")){
+                        String rest=url.substring((OFFLINE+"custom-font/").length());
+                        int q=rest.indexOf('?');if(q>=0)rest=rest.substring(0,q);
+                        String fname=Uri.decode(rest);
+                        if(!fname.isEmpty()&&!fname.contains("/")&&!fname.contains("\\")&&!fname.contains("..")){
+                            File ff=new File(fontsDir(),fname);
+                            if(ff.isFile())try{return new WebResourceResponse(fontMime(fname),null,new FileInputStream(ff));}catch(IOException ignored){}
+                        }
+                    }
                     if(url.equals(OFFLINE))return new WebResourceResponse("text/html","UTF-8",new ByteArrayInputStream(page));
                     if(url.startsWith(OFFLINE)&&url.substring(OFFLINE.length()).matches("i[0-9]+")){
                         File f=new File(d,url.substring(OFFLINE.length()));
@@ -2216,46 +2225,369 @@ public class Main extends Activity {
             }
         });
     }
-    void seek(LinearLayout panel,String name,String key,int min,int max,int def){
-        TextView caption=label(name+"　"+prefs.getInt(key,def),14,INK,false);panel.addView(caption);
-        SeekBar b=new SeekBar(this);b.setMax(max-min);b.setProgress(prefs.getInt(key,def)-min);
+    File fontsDir(){File f=new File(getFilesDir(),"fonts");f.mkdirs();return f;}
+    static String fontMime(String name){
+        String lo=name.toLowerCase(Locale.ROOT);
+        if(lo.endsWith(".otf"))return "font/otf";
+        if(lo.endsWith(".woff2"))return "font/woff2";
+        if(lo.endsWith(".woff"))return "font/woff";
+        if(lo.endsWith(".ttc"))return "font/collection";
+        return "font/ttf";
+    }
+    static String displayFontName(String fileName){
+        return fileName.replaceFirst("(?i)\\.(ttf|otf|ttc|woff2?)$","");
+    }
+    static boolean isSupportedFontExt(String name){
+        return name!=null&&name.toLowerCase(Locale.ROOT).matches(".*\\.(ttf|otf|ttc|woff2?)");
+    }
+    static boolean validFontHeader(byte[] head,int len){
+        if(len<4)return false;
+        int b0=head[0]&0xff,b1=head[1]&0xff,b2=head[2]&0xff,b3=head[3]&0xff;
+        if(b0==0x00&&b1==0x01&&b2==0x00&&b3==0x00)return true; // TTF
+        String sig=new String(head,0,4,StandardCharsets.US_ASCII);
+        return sig.equals("OTTO")||sig.equals("true")||sig.equals("ttcf")||sig.equals("wOFF")||sig.equals("wOF2");
+    }
+    List<File> customFonts(){
+        File[] list=fontsDir().listFiles(f->f.isFile()&&isSupportedFontExt(f.getName()));
+        List<File> out=new ArrayList<>();
+        if(list!=null){Arrays.sort(list,Comparator.comparing(File::getName,String.CASE_INSENSITIVE_ORDER));Collections.addAll(out,list);}
+        return out;
+    }
+    int readerFont(){
+        int f=prefs.contains("font")?prefs.getInt("font",0):(flag("sans","")?1:0);
+        if(f==3){
+            String cf=prefs.getString("customFont","");
+            if(cf.isEmpty()||!new File(fontsDir(),cf).isFile())return 0;
+        }
+        return f;
+    }
+    String currentFontLabel(){
+        int f=readerFont();
+        if(f==1)return "系统黑体";
+        if(f==2)return "系统衬线";
+        if(f==3)return displayFontName(prefs.getString("customFont",""));
+        return "思源宋体「默认」";
+    }
+    Runnable refreshTypographyUi;
+    void pickFontDialog(){
+        List<File> imported=customFonts();
+        int cur=readerFont();
+        String curCustom=prefs.getString("customFont","");
+        ArrayList<String> labels=new ArrayList<>();
+        labels.add((cur==0?"✓  ":"")+"思源宋体「默认」");
+        labels.add((cur==1?"✓  ":"")+"系统黑体");
+        labels.add((cur==2?"✓  ":"")+"系统衬线");
+        for(File f:imported){
+            boolean on=cur==3&&f.getName().equals(curCustom);
+            labels.add((on?"✓  ":"")+displayFontName(f.getName()));
+        }
+        AlertDialog.Builder b=dialogBuilder().setTitle("选择字体").setItems(labels.toArray(new String[0]),(d,i)->{
+            if(i<3)prefs.edit().putInt("font",i).putBoolean("sans",i==1).apply();
+            else prefs.edit().putInt("font",3).putString("customFont",imported.get(i-3).getName()).putBoolean("sans",false).apply();
+            if(reading!=null&&web!=null)theme(web);
+            if(refreshTypographyUi!=null)refreshTypographyUi.run();
+        }).setPositiveButton("导入本地字体",(d,k)->filePicker(IMPORT_FONT,"","*/*")).setNegativeButton("取消",null);
+        if(!imported.isEmpty()){
+            b.setNeutralButton("删除已导入",(d,k)->{
+                String[] names=new String[imported.size()];
+                for(int i=0;i<imported.size();i++)names[i]=displayFontName(imported.get(i).getName());
+                menu("删除已导入字体",names,idx->{
+                    File target=imported.get(idx);
+                    target.delete();
+                    if(target.getName().equals(prefs.getString("customFont",""))){
+                        prefs.edit().putInt("font",0).remove("customFont").apply();
+                        if(reading!=null&&web!=null)theme(web);
+                    }
+                    if(refreshTypographyUi!=null)refreshTypographyUi.run();
+                    note("已删除字体 "+names[idx]);
+                });
+            });
+        }
+        b.show();
+    }
+    void importFontFromUri(Uri uri){
+        worker.execute(()->{
+            String name=null;
+            try(android.database.Cursor c=getContentResolver().query(uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){
+                if(c!=null&&c.moveToFirst())name=c.getString(0);
+            }catch(Exception ignored){}
+            if(name==null||name.trim().isEmpty())name=uri.getLastPathSegment();
+            if(name!=null)name=name.replaceAll(".*[/\\\\]","").trim();
+            if(!isSupportedFontExt(name)){
+                runOnUiThread(()->note("请选择 .ttf / .otf / .ttc / .woff2 字体文件"));
+                return;
+            }
+            String safe=name.replaceAll("[/\\\\:?*\"<>|]","_");
+            File dir=fontsDir();
+            File tmp=new File(dir,"tmp-"+UUID.randomUUID());
+            File dest=new File(dir,safe);
+            try(InputStream in=getContentResolver().openInputStream(uri);FileOutputStream out=new FileOutputStream(tmp)){
+                if(in==null)throw new IOException("无法读取所选字体");
+                byte[] buf=new byte[8192];
+                int n=in.read(buf);
+                if(n<4||!validFontHeader(buf,n))throw new IOException("文件不是有效的字体格式");
+                long total=n;
+                out.write(buf,0,n);
+                while((n=in.read(buf))!=-1){
+                    total+=n;
+                    if(total>(64L<<20))throw new IOException("字体文件超过 64 MB 限制");
+                    out.write(buf,0,n);
+                }
+            }catch(Exception ex){
+                tmp.delete();
+                String msg=ex.getMessage();
+                runOnUiThread(()->note(msg!=null&&!msg.isEmpty()?msg:"字体导入失败"));
+                return;
+            }
+            if(dest.exists())dest.delete();
+            if(!tmp.renameTo(dest)){tmp.delete();runOnUiThread(()->note("保存字体文件失败"));return;}
+            prefs.edit().putInt("font",3).putString("customFont",safe).putBoolean("sans",false).apply();
+            runOnUiThread(()->{
+                if(isDestroyed())return;
+                if(reading!=null&&web!=null)theme(web);
+                if(refreshTypographyUi!=null)refreshTypographyUi.run();
+                note("已导入字体："+displayFontName(safe));
+            });
+        });
+    }
+    void resetTypography(){
+        prefs.edit().remove("paper").remove("size").remove("lh").remove("para").remove("letter")
+            .remove("margin").remove("tabletWidth").remove("font").remove("customFont").remove("sans")
+            .remove("weight").remove("align").remove("indent").apply();
+        if(reading!=null&&web!=null)theme(web);
+        note("已恢复默认排版（思源宋体）");
+    }
+    View circleStepBtn(String symbol,Runnable click){
+        TextView btn=label(symbol,16,INK,false);btn.setGravity(Gravity.CENTER);
+        GradientDrawable ring=shape(Color.TRANSPARENT,15);ring.setStroke(dp(1),dark?0xff555555:0xff888888);
+        btn.setBackground(new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(dark?0x22ffffff:0x16000000),ring,shape(Color.WHITE,15)));
+        btn.setOnClickListener(v->click.run());
+        return btn;
+    }
+    Runnable seek(LinearLayout panel,String name,String key,int min,int max,int def,java.util.function.IntFunction<String> fmt){
+        LinearLayout head=stack(true);head.setPadding(0,dp(10),0,dp(3));
+        TextView title=label(name,14,INK,false);stretch(head,title);
+        TextView val=label(fmt.apply(prefs.getInt(key,def)),14,INK,false);head.addView(val);
+        panel.addView(head);
+        LinearLayout row=stack(true);
+        SeekBar b=new SeekBar(this);b.setMax(max-min);
+        final boolean[] syncing={false};
+        Runnable applyStep=()->{
+            int cur=prefs.getInt(key,def);
+            syncing[0]=true;b.setProgress(Math.max(0,Math.min(max-min,cur-min)));syncing[0]=false;
+            val.setText(fmt.apply(cur));
+        };
+        java.util.function.IntConsumer bump=delta->{
+            int next=Math.max(min,Math.min(max,prefs.getInt(key,def)+delta));
+            prefs.edit().putInt(key,next).apply();applyStep.run();
+            if(reading!=null&&web!=null)theme(web);
+        };
+        row.addView(circleStepBtn("−",()->bump.accept(-1)),dp(30),dp(30));
         b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar s,int value,boolean user){
-                prefs.edit().putInt(key,value+min).apply();caption.setText(name+"　"+(value+min));if(reading!=null)theme(web);
+                if(syncing[0])return;
+                int v=value+min;prefs.edit().putInt(key,v).apply();val.setText(fmt.apply(v));
+                if(reading!=null&&web!=null)theme(web);
             }
             public void onStartTrackingTouch(SeekBar s){}
             public void onStopTrackingTouch(SeekBar s){}
-        });panel.addView(b,MATCH,dp(37));
+        });
+        stretch(row,b);
+        row.addView(circleStepBtn("＋",()->bump.accept(1)),dp(30),dp(30));
+        panel.addView(row,MATCH,dp(38));
+        applyStep.run();
+        return applyStep;
     }
-    void typography(){
-        LinearLayout panel=stack(false);pad(panel,20,15);
-        LinearLayout colors=stack(true);
-        String[] titles={"纯白","暖纸","豆绿","夜间"};
-        for(int i=0;i<4;i++){
-            int j=i;TextView b=action(titles[i],()->{
-                if(j==3)prefs.edit().putInt("appearance",2).apply();
-                else prefs.edit().putInt("appearance",dark?1:appearance()).putInt("paper",j).apply();
-                repaint();if(reading!=null)theme(web);
-            });pad(b,2,0);b.setTextColor(j==3?Color.WHITE:Color.BLACK);b.setBackground(shape(papers[j],6));stretch(colors,b);
+    Runnable chips(LinearLayout panel,String titleText,String[] items,java.util.function.IntSupplier current,java.util.function.IntConsumer pick){
+        LinearLayout row=stack(true);row.setPadding(0,dp(10),0,dp(4));
+        TextView labelView=label(titleText,14,INK,false);
+        row.addView(labelView,dp(52),WRAP);
+        LinearLayout group=stack(true);group.setBackground(shape(SURFACE,12));group.setPadding(dp(3),dp(3),dp(3),dp(3));
+        TextView[] btns=new TextView[items.length];
+        Runnable sync=()->{
+            int cur=current.getAsInt();
+            for(int i=0;i<items.length;i++){
+                boolean on=i==cur;
+                btns[i].setTextColor(on?(dark?0xff141414:Color.WHITE):INK);
+                btns[i].setTypeface(prefs.getBoolean("system",false)?(on?Typeface.DEFAULT_BOLD:Typeface.DEFAULT):(on?bold:regular));
+                btns[i].setBackground(on?shape(dark?0xffe0e0e0:0xff242424,9):null);
+            }
+        };
+        for(int i=0;i<items.length;i++){
+            int idx=i;
+            TextView t=label(items[i],13,INK,false);t.setGravity(Gravity.CENTER);t.setSingleLine();
+            t.setPadding(dp(6),dp(7),dp(6),dp(7));
+            t.setOnClickListener(v->{pick.accept(idx);sync.run();if(reading!=null&&web!=null)theme(web);});
+            btns[i]=t;
+            group.addView(t,new LinearLayout.LayoutParams(0,WRAP,1));
         }
-        panel.addView(colors);panel.addView(action("自动夜间与主题",this::appearanceMenu));seek(panel,"字号","size",14,32,20);seek(panel,"行距（%）","lh",125,230,162);seek(panel,"左右边距","margin",10,48,25);
-        if(getResources().getConfiguration().smallestScreenWidthDp>=600)
-            seek(panel,"平板正文宽度","tabletWidth",600,1200,820);
-        CheckBox sans=new CheckBox(this);sans.setText("使用系统字体");sans.setChecked(flag("sans",""));
-        sans.setOnCheckedChangeListener((x,val)->{prefs.edit().putBoolean("sans",val).apply();if(reading!=null)theme(web);});panel.addView(sans);
-        ScrollView settingsScroll=new ScrollView(this);settingsScroll.addView(panel);
-        AlertDialog a=dialogBuilder().setView(settingsScroll).create();
-        a.getWindow().setGravity(Gravity.BOTTOM);a.getWindow().setDimAmount(.12f);a.show();
+        stretch(row,group);panel.addView(row,MATCH,WRAP);
+        sync.run();
+        return sync;
     }
-    int[] papers={0xffffffff,0xfff6eedb,0xffe4efe2,0xff161616};
+    int typographyTab=0;
+    void typography(){
+        Dialog dlg=new Dialog(this,dark?android.R.style.Theme_Material_Dialog_NoActionBar:android.R.style.Theme_Material_Light_Dialog_NoActionBar);
+        Window w=dlg.getWindow();w.setBackgroundDrawable(shape(Color.TRANSPARENT,0));w.setGravity(Gravity.BOTTOM);w.setDimAmount(.14f);
+        LinearLayout sheet=stack(false);GradientDrawable bg=shape(PAPER,0);
+        float r=dp(18);bg.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});sheet.setBackground(bg);
+        View grip=new View(this);grip.setBackground(shape(dark?0xff3c3c3c:0xffdcdcdc,4));
+        LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(dp(42),dp(4));gp.gravity=Gravity.CENTER_HORIZONTAL;gp.topMargin=dp(8);sheet.addView(grip,gp);
+
+        List<Runnable> syncAll=new ArrayList<>();
+        FrameLayout header=new FrameLayout(this);
+        TextView heading=label("排版设置",16,INK,true);heading.setGravity(Gravity.CENTER);
+        header.addView(heading,new FrameLayout.LayoutParams(WRAP,WRAP,Gravity.CENTER));
+        TextView resetBtn=label("恢复默认",13,MUTED,true);resetBtn.setPadding(dp(12),dp(7),dp(12),dp(7));pressable(resetBtn,14);
+        resetBtn.setOnClickListener(v->{resetTypography();for(Runnable fn:syncAll)fn.run();});
+        FrameLayout.LayoutParams rp=new FrameLayout.LayoutParams(WRAP,WRAP,Gravity.END|Gravity.CENTER_VERTICAL);rp.rightMargin=dp(10);
+        header.addView(resetBtn,rp);
+        sheet.addView(header,MATCH,dp(44));sheet.addView(rule(),MATCH,1);
+
+        // Tab 0: 字体
+        LinearLayout fontTab=stack(false);fontTab.setPadding(dp(20),dp(6),dp(20),dp(14));
+        LinearLayout fontRow=stack(true);fontRow.setPadding(0,dp(10),0,dp(10));pressable(fontRow,10);
+        fontRow.addView(icon("text","字体",22,INK,null));
+        LinearLayout fontTxt=stack(false);fontTxt.setPadding(dp(14),0,dp(8),0);
+        fontTxt.addView(label("字体",14,INK,false));
+        TextView fontVal=label(currentFontLabel(),13,MUTED,false);fontVal.setPadding(0,dp(3),0,0);
+        fontTxt.addView(fontVal);
+        stretch(fontRow,fontTxt);
+        ImageView importBtn=icon("folder","导入本地字体",40,INK,()->filePicker(IMPORT_FONT,"","*/*"));pad(importBtn,9,9);
+        fontRow.addView(importBtn);
+        fontRow.setOnClickListener(v->pickFontDialog());
+        syncAll.add(()->fontVal.setText(currentFontLabel()));
+        fontTab.addView(fontRow);fontTab.addView(rule(),MATCH,1);
+
+        syncAll.add(seek(fontTab,"字体大小","size",14,32,20,v->v+" px"));
+        syncAll.add(seek(fontTab,"行高","lh",125,230,162,v->String.format(Locale.ROOT,"%.2f",v/100f)));
+        syncAll.add(seek(fontTab,"字间距","letter",0,16,0,v->v==0?"默认":String.format(Locale.ROOT,"+%.2f em",v/100f)));
+        final int[] weights={400,500,600};
+        syncAll.add(chips(fontTab,"字重",new String[]{"常规","适中","加粗"},()->{
+            int cur=prefs.getInt("weight",400);return cur>=600?2:cur>=500?1:0;
+        },i->prefs.edit().putInt("weight",weights[i]).apply()));
+
+        // Tab 1: 页面
+        LinearLayout pageTab=stack(false);pageTab.setPadding(dp(20),dp(12),dp(20),dp(14));
+        LinearLayout colors=stack(true);
+        int[] paperIdx={0,1,2,4,3};
+        String[] titles={"纯白","暖纸","豆绿","素灰","夜间"};
+        TextView[] swatches=new TextView[paperIdx.length];
+        Runnable syncPapers=()->{
+            int activePaper=dark?3:prefs.getInt("paper",0);
+            if(activePaper==3&&!dark)activePaper=0;
+            for(int i=0;i<paperIdx.length;i++){
+                int pi=paperIdx[i];
+                GradientDrawable g=shape(papers[pi],10);
+                boolean on=pi==activePaper;
+                g.setStroke(dp(on?2:1),on?(dark?0xffe0e0e0:0xff1a1a1a):(dark?0xff363636:0xffdddddd));
+                swatches[i].setBackground(g);
+            }
+        };
+        for(int i=0;i<paperIdx.length;i++){
+            int pi=paperIdx[i];
+            TextView b=label(titles[i],13,pi==3?Color.WHITE:0xff1a1a1a,true);
+            b.setGravity(Gravity.CENTER);b.setPadding(0,dp(10),0,dp(10));
+            b.setOnClickListener(v->{
+                boolean wasDark=dark;
+                if(pi==3)prefs.edit().putInt("appearance",2).apply();
+                else prefs.edit().putInt("appearance",dark?1:appearance()).putInt("paper",pi).apply();
+                repaint();if(reading!=null&&web!=null)theme(web);
+                if(dark!=wasDark){dlg.dismiss();typography();return;}
+                syncPapers.run();
+            });
+            swatches[i]=b;
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,WRAP,1);
+            if(i>0)lp.leftMargin=dp(8);
+            colors.addView(b,lp);
+        }
+        syncPapers.run();syncAll.add(syncPapers);
+        pageTab.addView(colors);
+
+        LinearLayout themeRow=stack(true);themeRow.setPadding(dp(2),dp(10),dp(2),dp(8));pressable(themeRow,10);
+        stretch(themeRow,label("自动夜间与外观主题",14,INK,false));
+        themeRow.addView(label("设置 ›",13,MUTED,false));
+        themeRow.setOnClickListener(v->{dlg.dismiss();appearanceMenu();});
+        pageTab.addView(themeRow);pageTab.addView(rule(),MATCH,1);
+
+        syncAll.add(seek(pageTab,"段距","para",4,28,11,v->String.format(Locale.ROOT,"%.1f em",v/10f)));
+        syncAll.add(seek(pageTab,"左右边距","margin",10,48,25,v->v+" px"));
+        if(getResources().getConfiguration().smallestScreenWidthDp>=600)
+            syncAll.add(seek(pageTab,"平板正文宽度","tabletWidth",600,1200,820,v->v+" px"));
+        syncAll.add(chips(pageTab,"对齐",new String[]{"两端对齐","左对齐"},()->prefs.getInt("align",0)==1?1:0,
+            i->prefs.edit().putInt("align",i).apply()));
+
+        LinearLayout indentRow=stack(true);indentRow.setPadding(0,dp(10),0,dp(4));
+        stretch(indentRow,label("首行缩进（两字符）",14,INK,false));
+        Switch indentSw=new Switch(this);
+        final boolean[] syncingSw={false};
+        Runnable syncIndent=()->{syncingSw[0]=true;indentSw.setChecked(flag("indent",""));syncingSw[0]=false;};
+        indentSw.setOnCheckedChangeListener((x,val)->{
+            if(syncingSw[0])return;
+            prefs.edit().putBoolean("indent",val).apply();
+            if(reading!=null&&web!=null)theme(web);
+        });
+        syncIndent.run();syncAll.add(syncIndent);
+        indentRow.addView(indentSw);
+        pageTab.addView(indentRow);
+
+        FrameLayout tabBody=new FrameLayout(this);
+        tabBody.addView(fontTab,MATCH,WRAP);
+        tabBody.addView(pageTab,MATCH,WRAP);
+        ScrollView settingsScroll=new ScrollView(this);settingsScroll.addView(tabBody);
+        sheet.addView(settingsScroll,new LinearLayout.LayoutParams(MATCH,WRAP,1f));
+
+        // Bottom 2-tab switcher: 字体 | 页面
+        sheet.addView(rule(),MATCH,1);
+        LinearLayout tabs=stack(true);
+        TextView tFont=label("字体",14,INK,true),tPage=label("页面",14,MUTED,false);
+        tFont.setGravity(Gravity.CENTER);tPage.setGravity(Gravity.CENTER);
+        pressable(tFont,0);pressable(tPage,0);
+        Runnable syncTabs=()->{
+            boolean onFont=typographyTab==0;
+            fontTab.setVisibility(onFont?View.VISIBLE:View.GONE);
+            pageTab.setVisibility(onFont?View.GONE:View.VISIBLE);
+            tFont.setTextColor(onFont?INK:MUTED);
+            tPage.setTextColor(onFont?MUTED:INK);
+            tFont.setTypeface(prefs.getBoolean("system",false)?(onFont?Typeface.DEFAULT_BOLD:Typeface.DEFAULT):(onFont?bold:regular));
+            tPage.setTypeface(prefs.getBoolean("system",false)?(onFont?Typeface.DEFAULT:Typeface.DEFAULT_BOLD):(onFont?regular:bold));
+        };
+        tFont.setOnClickListener(v->{typographyTab=0;syncTabs.run();});
+        tPage.setOnClickListener(v->{typographyTab=1;syncTabs.run();});
+        tabs.addView(tFont,new LinearLayout.LayoutParams(0,dp(46),1));
+        tabs.addView(tPage,new LinearLayout.LayoutParams(0,dp(46),1));
+        sheet.addView(tabs,MATCH,dp(46));
+        syncTabs.run();
+
+        refreshTypographyUi=()->{for(Runnable fn:syncAll)fn.run();};
+        dlg.setOnDismissListener(d->{refreshTypographyUi=null;});
+        dlg.setContentView(sheet);dlg.setCanceledOnTouchOutside(true);dlg.show();
+        immersive(w);
+        int maxH=(int)(getResources().getDisplayMetrics().heightPixels*.62);
+        int sheetW=Math.min(dp(580),getResources().getDisplayMetrics().widthPixels);
+        w.setLayout(sheetW,WRAP);
+        sheet.post(()->{if(dlg.isShowing()&&sheet.getHeight()>maxH)w.setLayout(sheetW,maxH);});
+    }
+    int[] papers={0xffffffff,0xfff6eedb,0xffe4efe2,0xff161616,0xffeceeef};
     void theme(WebView v){
         boolean night=dark;int idx=prefs.getInt("paper",0);
-        int bg=papers[night?3:idx==3?0:idx];
+        int bg=papers[night?3:(idx<0||idx>=papers.length||idx==3?0:idx)];
         String color=String.format(Locale.ROOT,"#%06x",bg&0xffffff);
         v.setBackgroundColor(bg);readerBottom.setBackgroundColor(bg);back.setBackground(shape(bg,24));back.setColorFilter(night?Color.WHITE:INK);
         immersive(getWindow());
         readerActions();
-        v.evaluateJavascript("if(window.layout)layout("+night+",'"+color+"',"+prefs.getInt("size",20)+","+prefs.getInt("lh",162)+","+prefs.getInt("margin",25)+","+flag("sans","")+","+prefs.getInt("tabletWidth",820)+");if(window.readerChrome)readerChrome("+readerControls+")",null);
+        int font=readerFont();
+        String customUrl="";
+        if(font==3){
+            String cf=prefs.getString("customFont","");
+            File ff=new File(fontsDir(),cf);
+            if(!cf.isEmpty()&&ff.isFile())customUrl="custom-font/"+Uri.encode(cf)+"?v="+ff.lastModified();
+        }
+        String opts="{\"font\":"+font+",\"customFont\":"+JSONObject.quote(customUrl)+",\"para\":"+prefs.getInt("para",11)
+            +",\"letter\":"+prefs.getInt("letter",0)+",\"align\":"+prefs.getInt("align",0)
+            +",\"weight\":"+prefs.getInt("weight",400)+",\"indent\":"+flag("indent","")+"}";
+        v.evaluateJavascript("if(window.layout)layout("+night+",'"+color+"',"+prefs.getInt("size",20)+","+prefs.getInt("lh",162)+","+prefs.getInt("margin",25)+","+(font==1)+","+prefs.getInt("tabletWidth",820)+","+opts+");if(window.readerChrome)readerChrome("+readerControls+")",null);
     }
     public class NoteBridge {
         final String key;
@@ -2298,14 +2630,14 @@ public class Main extends Activity {
     volatile boolean busy;
     void filePicker(int what,String name,String mime){
         if(busy){note("正在处理上一项任务");return;}
-        boolean openDocument=what==RESTORE||what==MANDU_MARKS||what==CALIBRATE_ORDER;
+        boolean openDocument=what==RESTORE||what==MANDU_MARKS||what==CALIBRATE_ORDER||what==IMPORT_FONT;
         Intent it=new Intent(openDocument?Intent.ACTION_OPEN_DOCUMENT:what==AUTO?Intent.ACTION_OPEN_DOCUMENT_TREE:Intent.ACTION_CREATE_DOCUMENT);
         if(what!=AUTO){it.addCategory(Intent.CATEGORY_OPENABLE);it.setType(mime);if(!openDocument)it.putExtra(Intent.EXTRA_TITLE,name);}
         else it.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION|Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         try{startActivityForResult(it,what);}catch(Exception e){note("此设备没有可用的文档选择器");}
     }
     volatile LanSync lanJob;
-    static final int LAN_BACKUP=91, MANDU_MARKS=92, CALIBRATE_ORDER=93;
+    static final int LAN_BACKUP=91, MANDU_MARKS=92, CALIBRATE_ORDER=93, IMPORT_FONT=94;
 
     Nearby nearby;
     void lanMenu(){
@@ -2626,6 +2958,7 @@ public class Main extends Activity {
         Uri path=data.getData();
         if(code==MANDU_MARKS){importMandu(path);return;}
         if(code==CALIBRATE_ORDER){calibrateOrderFromUri(path);return;}
+        if(code==IMPORT_FONT){importFontFromUri(path);return;}
         if(code==AUTO){
             try{getContentResolver().takePersistableUriPermission(path,data.getFlags()&3);
                 prefs.edit().putString("tree",path.toString()).remove("autoDay").apply();autoBackup();}
