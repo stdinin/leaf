@@ -1,4 +1,4 @@
-"""Regression test for assets/bili_focus.js (390x844 Bilibili Watch Later reflow & guard)."""
+"""Regression test for assets/bili_focus.js (Bilibili mobile Watch Later reflow, touch & guard)."""
 import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -174,6 +174,105 @@ PASSPORT_HTML = """<!doctype html><html><head><meta charset="utf-8"></head><body
 </body></html>"""
 
 
+def exercise_touch(page):
+    # Desktop-origin content with awkward names, changing WebView size while
+    # preserving the document, as on phones with rotation or split-screen.
+    page.goto("https://www.bilibili.com/watchlater/list")
+    page.evaluate("""() => {
+        const card = document.querySelector('.video-card')
+        const root = card.parentNode
+        for (let i = 0; i < 4; i++) {
+            const copy = card.cloneNode(true)
+            copy.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'))
+            root.appendChild(copy)
+        }
+        document.querySelector('#title-1').textContent = '片段编号' + 'BCN007'.repeat(12)
+        document.querySelector('#author-1').textContent = 'VeryLongName'.repeat(8)
+    }""")
+    page.evaluate(JS + "\nwindow.__leafBiliApply({unlocked:false});")
+    for w, h, cols in ((320, 640, 2), (360, 740, 2), (600, 380, 3), (844, 390, 4)):
+        page.set_viewport_size({"width": w, "height": h})
+        page.wait_for_function("w => innerWidth === w", arg=w)
+        layout = page.evaluate("""() => {
+            const boxes = Array.from(document.querySelectorAll('.video-card'), n=>n.getBoundingClientRect())
+            const targets = Array.from(document.querySelectorAll('.list-header button,.search-bar,.order-btn'), n=>n.getBoundingClientRect())
+            const author = document.querySelector('#author-1').getBoundingClientRect()
+            return {
+                cols:boxes.filter(r=>r.y===boxes[0].y).length,
+                bounded:boxes.every(r=>r.left>=0 && r.right<=innerWidth+1) && author.right<=boxes[0].right+1,
+                touch:targets.every(r=>r.height>=44 && r.left>=0 && r.right<=innerWidth+1),
+                titleHeight:document.querySelector('.bili-video-card__title').clientHeight,
+                styles:document.querySelectorAll('#leaf-bili-focus-style').length
+            }
+        }""")
+        assert layout['cols'] == cols and layout['bounded'] and layout['touch'], (w, layout)
+        assert 32 <= layout['titleHeight'] <= 64 and layout['styles'] == 1, (w, layout)
+
+    page.set_viewport_size({"width": 320, "height": 640})
+    page.evaluate("""() => {
+        document.querySelector('.watchlater-list-grid').classList.remove('watchlater-list-grid')
+        document.querySelector('.search-bar').classList.remove('folded')
+    }""")
+    search = page.locator('#wl-search')
+    search.tap()
+    search.fill('已收藏')
+    assert page.evaluate('window.__leafBiliBack()')
+    assert search.input_value() == '已收藏'
+    assert not page.evaluate('window.__leafBiliBack()')
+    assert page.evaluate("""() => {
+        const cover = document.querySelector('#card-1').getBoundingClientRect()
+        const title = document.querySelector('.bili-video-card__title').getBoundingClientRect()
+        const search = document.querySelector('#wl-search').getBoundingClientRect()
+        return cover.width>=90 && title.width>=130 && title.left>cover.right && title.right<=320
+            && search.right<=320 && search.width>=280
+    }""")
+
+    page.goto("https://www.bilibili.com/list/watchlater/?bvid=BV1uTnP62Eu1")
+    page.evaluate("""() => {
+        document.getElementById('title-link').textContent = '视频主题' + 'LongToken'.repeat(10)
+        document.querySelector('.basic-desc-info').textContent = 'https://example.com/' + 'about'.repeat(20)
+        const buttons = document.querySelector('.video-toolbar-left')
+        for(const name of ['点赞1.3万', '投币2365', '收藏意向', '分享此视频']){
+            buttons.appendChild(Object.assign(document.createElement('button'), {innerText:name}))
+        }
+        document.querySelector('.bpx-player-sending-bar').insertAdjacentHTML('beforeend',
+           '<button class="bpx-player-ctrl-full" id="full-button" onclick="window.exitedFull=true">全屏</button>')
+    }""")
+    # Repeated native injection must not duplicate styles or handlers.
+    for _ in range(2):
+        page.evaluate(JS + "\nwindow.__leafBiliApply({unlocked:false});")
+    page.evaluate("""() => {
+        const replies = document.querySelector('bili-comments').shadowRoot.getElementById('t1')
+            .shadowRoot.getElementById('r1').shadowRoot.getElementById('expander')
+        const reply = document.createElement('bili-comment-reply-renderer')
+        reply.id = 'late-reply'
+        reply.attachShadow({mode:'open'}).innerHTML =
+          '<div id="body" style="width:720px;padding-left:100px"><div id="main">' +
+          '长回复' + 'XYZ'.repeat(80) + '</div></div>'
+        replies.appendChild(reply)
+    }""")
+    page.wait_for_function("""() => document.querySelector('bili-comments').shadowRoot.getElementById('t1')
+        .shadowRoot.getElementById('r1').shadowRoot.getElementById('late-reply').shadowRoot.getElementById('leaf-bili-shadow-style')""")
+    for w, h in ((320, 640), (412, 820), (844, 390)):
+        page.set_viewport_size({"width": w, "height": h})
+        page.wait_for_function("w => innerWidth === w", arg=w)
+        info = page.evaluate("""() => {
+            const video = document.querySelector('#vid').getBoundingClientRect()
+            const r = document.querySelector('bili-comments').shadowRoot.getElementById('t1').shadowRoot.getElementById('r1').shadowRoot
+            const late = r.getElementById('late-reply').shadowRoot.getElementById('body')
+            const nodes = [late, ...document.querySelectorAll('.video-toolbar-left button,.bpx-player-sending-bar button,#title-link,.basic-desc-info')]
+            return { video, expanderBorder:getComputedStyle(r.getElementById('expander')).borderLeftWidth,
+                     inside:nodes.every(n=>n.getBoundingClientRect().left>=0 && n.getBoundingClientRect().right<=innerWidth+1 && n.scrollWidth<=n.clientWidth+1) }
+        }""")
+        assert info['inside'] and info['expanderBorder'] == '0px', (w, info)
+        assert w-1 <= info['video']['width'] <= w+1, (w, info)
+        assert abs(info['video']['height'] - min(w * 9 / 16, h - 46)) < 2, (w, info)
+    page.locator('#shadow-expand').tap()
+    assert page.evaluate('window.__shadowExpanded === true')
+    page.evaluate("document.querySelector('#bpx').dataset.screen='full'")
+    assert page.evaluate("window.__leafBiliBack() && window.exitedFull && !window.__exitedWeb")
+
+
 def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ["CHROMIUM"], args=["--no-sandbox"])
@@ -326,8 +425,12 @@ def main():
         assert page.evaluate("!document.getElementById('leaf-bili-focus-style')"), "Passport page must not receive focus CSS"
         assert ["login"] in page.evaluate("window.__events")
 
+        touch = browser.new_page(viewport={"width": 320, "height": 640}, is_mobile=True, has_touch=True, device_scale_factor=2)
+        touch.route("**/*", serve)
+        touch.on("pageerror", lambda e: errors.append(str(e)))
+        exercise_touch(touch)
         assert not errors, errors
-        print("PASS Bilibili Watch Later focus mode: 390px list & player reflow (0 overflow), player-first layout, Shadow DOM comments kept, recs/tags/header hidden, SPA/window.open/Back/login guards")
+        print("PASS Bilibili Watch Later focus mode: 320–844px touch, responsive list & player, dynamic replies, player-first layout, Shadow DOM comments kept, recs/tags/header hidden, SPA/window.open/Back/login guards")
         browser.close()
 
 

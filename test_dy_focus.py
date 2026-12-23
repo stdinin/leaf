@@ -1,4 +1,4 @@
-"""Regression test for assets/dy_focus.js (390x844 Douyin Collections reflow, bottom-sheet comments & guards)."""
+"""Regression test for assets/dy_focus.js (Douyin Collections touch, rotation, live comments & guards)."""
 import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -90,6 +90,126 @@ header { position: fixed; left: 72px; top: 0; width: 952px; height: 56px; }
 LOGIN_HTML = """<!doctype html><html><head><meta charset="utf-8"></head><body>
 <div id="login-pannel" style="width:360px;height:420px">登录后即可观看喜欢、收藏的视频（扫码登录 / 验证码登录）</div>
 </body></html>"""
+
+
+def exercise_touch(page):
+    page.goto("https://www.douyin.com/user/self?showTab=favorite_collection")
+    page.evaluate("""() => {
+        const tabs = document.getElementById('sub-tabs')
+        for (const label of ['音乐', '合集', '短剧', '其他收藏']) {
+            tabs.insertAdjacentHTML('beforeend','<div role="tab" class="semi-tabs-tab-button">'+label+'</div>')
+        }
+        tabs.lastElementChild.onclick = () => window.reachedLastTab = true
+        const posts = document.querySelector('[data-e2e="user-post-list"]')
+        const master = document.createElement('div')
+        master.style.cssText = 'display:flex;width:940px'
+        master.innerHTML = '<div id="folders" style="width:260px"><div>新建收藏夹</div>' +
+            '<button>最爱的一组长视频</button>'.repeat(24) + '</div>'
+        posts.before(master)
+        master.appendChild(posts)
+        const ul = document.querySelector('[data-e2e="scroll-list"] ul')
+        for (let i = 0; i < 4; i++) {
+            const node = ul.firstElementChild.cloneNode(true)
+            node.querySelector('a').removeAttribute('id')
+            ul.appendChild(node)
+        }
+        document.querySelector('#vid-1 div').textContent = '标题包含很长的单词' + 'long'.repeat(38)
+        const comments = document.querySelector('[data-e2e="comment-list"]')
+        comments.insertAdjacentHTML('beforeend', '<div data-e2e="comment-item" id="real-comment">大家都在搜这句话</div>')
+        const items = '<div data-e2e="comment-item" style="min-width:440px">' + 'verylongword'.repeat(15) + '</div>'
+        comments.insertAdjacentHTML('beforeend', items.repeat(16) + '<textarea id="draft">待发送的文字</textarea>')
+        // An old, hidden DOM can coexist with the active sheet.
+        document.getElementById('modal').insertAdjacentHTML('afterbegin',
+            '<div id="relatedVideoCard" style="display:none"><button aria-label="关闭"></button></div>')
+        document.getElementById('side-close').insertAdjacentHTML('beforebegin',
+            '<button aria-label="关闭" style="display:none" onclick="window.closedWrong=true"></button>')
+    }""")
+    for _ in range(2):
+        page.evaluate(JS + "\nwindow.__leafDyApply({unlocked:false});")
+    for w, h, cols in ((320, 640, 2), (375, 812, 2), (600, 350, 3), (844, 390, 4)):
+        page.set_viewport_size({"width":w, "height":h})
+        page.wait_for_function("w => innerWidth === w", arg=w)
+        grid = page.evaluate("""() => {
+            const cards = Array.from(document.querySelectorAll('[data-e2e="scroll-list"] li'))
+            const first = cards[0].getBoundingClientRect()
+            const tabs = Array.from(document.querySelectorAll('#sub-tabs [role="tab"]'))
+            const list = document.querySelector('#folders')
+            return {
+                cols:cards.filter(c=>c.getBoundingClientRect().y===first.y).length,
+                fit:cards.every(c=>c.scrollWidth<=c.clientWidth+1 && c.getBoundingClientRect().right<=innerWidth-8),
+                touch:tabs.every(t=>t.getBoundingClientRect().height>=44),
+                folders:list.scrollHeight>list.clientHeight && list.clientHeight<=innerHeight*.32+1 && first.y<innerHeight*.7,
+                poster:document.querySelector('#vid-1 img').getBoundingClientRect()
+            }
+        }""")
+        assert grid['cols'] == cols and grid['fit'] and grid['folders'] and grid['touch'], (w, grid)
+        assert abs(grid['poster']['height'] / grid['poster']['width'] - 4/3) < .01, (w, grid)
+
+    page.set_viewport_size({"width":320,"height":640})
+    page.locator('#sub-tabs [role="tab"]').last.tap()
+    assert page.evaluate("window.reachedLastTab===true")
+
+    # A fast tap before the first debounce tick must survive modal hydration.
+    page.evaluate("""() => {
+        history.pushState({}, '', '/user/self?modal_id=123&showTab=favorite_collection')
+        document.getElementById('modal').style.display='flex'
+        document.querySelector('#comment-btn').click()
+    }""")
+    page.wait_for_selector('.leaf-dy-side-open #videoSideCard')
+    assert page.locator('#real-comment').is_visible()
+    assert page.locator('#hot-search').is_hidden()
+    assert page.locator('#side-close').bounding_box()['width'] >= 44
+    assert page.locator('#modal-close').bounding_box()['height'] >= 44
+    assert page.locator('#comment-btn').bounding_box()['height'] >= 44
+    page.locator('#expand-btn').tap()
+    assert page.evaluate('window.__expanded')
+    for w, h in ((320,640), (412,820), (844,390), (390,844)):
+        page.set_viewport_size({"width":w, "height":h})
+        page.wait_for_function("w => innerWidth === w", arg=w)
+        out = page.evaluate("""() => {
+            const panel=document.querySelector('#videoSideCard')
+            const feed=document.querySelector('#merge-all-comment-container')
+            feed.scrollTop=64
+            return {
+                side:panel.getBoundingClientRect(), player:document.getElementById('player').getBoundingClientRect(),
+                scrollable:feed.scrollTop>0 && feed.scrollWidth<=feed.clientWidth+1 && panel.scrollWidth<=panel.clientWidth+1,
+                styles:document.querySelectorAll('#leaf-dy-focus-style').length
+            }
+        }""")
+        player, side = out['player'], out['side']
+        assert out['scrollable'] and out['styles']==1, (w, out)
+        assert abs(side['right']-w)<1 and abs(side['bottom']-h)<1, (w, out)
+        if w > h:
+            assert 0.5*w <= player['width'] and abs(player['right']-side['left'])<1 and side['height']>=h-1, out
+        else:
+            assert player['width']>=w-1 and abs(player['bottom']-side['top'])<1 and side['width']>=w-1, out
+
+    # An editor with a draft loses focus first. Closing the sheet restores video height.
+    page.locator('#draft').focus()
+    assert page.evaluate('__leafDyBack()')
+    assert page.locator('#draft').input_value() == '待发送的文字' and page.locator('#videoSideCard').is_visible()
+    assert page.evaluate('__leafDyBack()')
+    page.wait_for_function("!document.querySelector('.leaf-dy-side-open')")
+    assert page.locator('#player').bounding_box()['height'] >= 843
+    assert page.evaluate('!window.closedWrong')
+    page.locator('#comment-btn').tap()
+    page.wait_for_selector('.leaf-dy-side-open #videoSideCard')
+    page.locator('#side-close').tap()
+    assert page.locator('#videoSideCard').is_hidden()
+    assert page.evaluate('__leafDyBack()')
+    assert page.locator('#modal').is_hidden()
+    assert not page.evaluate('__leafDyBack()')
+
+    # A new video that opened the sheet itself should dismiss it only once.
+    page.evaluate("""() => {
+        history.pushState({}, '', '/user/self?modal_id=456&showTab=favorite_collection')
+        document.getElementById('modal').style.display='flex'
+        document.getElementById('videoSideCard').style.display='block'
+    }""")
+    page.locator('#videoSideCard').wait_for(state='hidden')
+    page.locator('#comment-btn').tap()
+    page.wait_for_selector('.leaf-dy-side-open #videoSideCard')
+    assert page.locator('#real-comment').is_visible() and page.locator('#stab-folder').is_visible()
 
 
 def main():
@@ -197,8 +317,13 @@ def main():
         assert page.evaluate("!document.getElementById('leaf-dy-focus-style')")
         assert ["login"] in page.evaluate("window.__events")
 
+        touch = browser.new_page(viewport={"width":320, "height":640}, is_mobile=True, has_touch=True, device_scale_factor=2)
+        touch.set_default_timeout(6000)
+        touch.on("pageerror", lambda e: errors.append(str(e)))
+        touch.route("**/*", serve)
+        exercise_touch(touch)
         assert not errors, errors
-        print("PASS Douyin Collections focus mode: 390px 2-col reflow (0 overflow), full-width player + bottom-sheet comments, recs/search/sidebar hidden, SPA/window.open/Back/login guards")
+        print("PASS Douyin Collections focus mode: 320–844px responsive grid, folder scrolling, touch and rotation, portrait sheet and landscape comments, recs/search/sidebar hidden, SPA/window.open/Back/login guards")
         browser.close()
 
 

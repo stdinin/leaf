@@ -17,7 +17,7 @@ final class BiliFocus {
     static final String LOGIN_URL="https://passport.bilibili.com/login?gourl=https%3A%2F%2Fwww.bilibili.com%2Fwatchlater%2Flist";
     final Main a;
     WebView view;
-    TextView titleView,rawBtn,modeBtn;
+    TextView titleView,rawBtn;
     boolean rawMode;
     long lastToast;
     String lastAppliedUrl="";
@@ -50,6 +50,12 @@ final class BiliFocus {
         }catch(Exception ignored){return false;}
     }
 
+    static boolean isListUrl(String url){
+        if(!allowedUrl(url,false))return false;
+        java.net.URI u=java.net.URI.create(url);
+        return u.getRawPath().matches("/watchlater(?:/list|/index[.]html)?/?");
+    }
+
     static boolean isPlayerUrl(String url){
         if(url==null||!url.startsWith("https://"))return false;
         try{
@@ -76,20 +82,17 @@ final class BiliFocus {
         v.addJavascriptInterface(new Bridge(),"LeafBili");
 
         LinearLayout top=a.stack(true);
-        top.addView(a.button("back","返回书架",()->a.home()));
+        top.addView(a.portalBack());
         titleView=a.focusTitle(top,"B站稍后再看",()->{
             if(rawMode)toggleRawMode(false);
             else v.loadUrl(LIST_URL);
         });
         rawBtn=a.action("原网页",()->toggleRawMode(!rawMode));
-        a.pad(rawBtn,4,8);rawBtn.setTextSize(13);rawBtn.setMinHeight(a.dp(40));
-        top.addView(rawBtn);
-        modeBtn=a.action("选项",this::showMenu);
-        a.pad(modeBtn,4,8);modeBtn.setTextSize(13);modeBtn.setMinHeight(a.dp(40));
-        top.addView(modeBtn);
+        a.portalAction(top,rawBtn);
+        a.portalMenu(top,this::showMenu);
         a.screen.addView(top);
         ProgressBar progress=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
-        a.screen.addView(progress,Main.MATCH,a.dp(3));
+        a.screen.addView(progress,Main.MATCH,a.dp(2));
         a.stretch(a.screen,v);
 
         v.setWebChromeClient(new WebChromeClient(){
@@ -150,7 +153,7 @@ final class BiliFocus {
                 applyGuard();
             }
             @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e){
-                if(r.isForMainFrame()&&w==view)a.note("B 站页面加载失败，请检查网络");
+                if(r.isForMainFrame()&&w==view)a.portalError(w,"哔哩哔哩");
             }
         });
 
@@ -192,7 +195,7 @@ final class BiliFocus {
 
     void showMenu(){
         String[] opts={
-            rawMode?"恢复专注模式":"当前显示原网页（关闭重排与拦截）",
+            rawMode?"恢复专注模式":"显示原网页",
             "回到稍后再看列表",
             "刷新当前页",
             "打开 B 站登录页"
@@ -234,7 +237,7 @@ final class BiliFocus {
             if("true".equals(val))return;
             String cur=target.getUrl();
             if(isPlayerUrl(cur)){
-                target.loadUrl(LIST_URL);
+                if(!Main.backTo(target,BiliFocus::isListUrl))target.loadUrl(LIST_URL);
                 return;
             }
             a.home();
@@ -267,7 +270,7 @@ final class BiliFocus {
 
     void close(){
         exitVideo();
-        view=null;titleView=null;rawBtn=null;modeBtn=null;
+        view=null;titleView=null;rawBtn=null;
     }
 
     final class Bridge {

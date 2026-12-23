@@ -16,7 +16,7 @@ final class XhsFocus {
     static final String HOME="https://www.xiaohongshu.com/explore";
     final Main a;
     WebView view;
-    TextView titleView,rawBtn,modeBtn;
+    TextView titleView,rawBtn;
     boolean rawMode;
     boolean bootstrapping;
     long lastToast;
@@ -92,28 +92,25 @@ final class XhsFocus {
         v.addJavascriptInterface(new Bridge(),"LeafXhs");
 
         LinearLayout top=a.stack(true);
-        top.addView(a.button("back","返回书架",()->{if(!a.saving)a.home();}));
+        top.addView(a.portalBack());
         titleView=a.focusTitle(top,validUid(savedUid)?"小红书收藏":"小红书 · 请先登录",()->{
             if(a.saving)return;
             if(rawMode)toggleRawMode(false);
             else goFav();
         });
         rawBtn=a.action("原网页",()->{if(!a.saving)toggleRawMode(!rawMode);});
-        a.pad(rawBtn,4,8);rawBtn.setTextSize(13);rawBtn.setMinHeight(a.dp(40));
-        top.addView(rawBtn);
-        modeBtn=a.action("选项",this::showMenu);
-        a.pad(modeBtn,4,8);modeBtn.setTextSize(13);modeBtn.setMinHeight(a.dp(40));
-        top.addView(modeBtn);
+        a.portalAction(top,rawBtn);
         a.save=a.action("保存",()->{
             if(a.saving){a.cancel=true;return;}
             a.sourceURL=v.getUrl()==null?"":v.getUrl();
             a.extract(v);
         });
-        a.pad(a.save,6,8);a.save.setTextSize(13);a.save.setMinHeight(a.dp(40));
-        top.addView(a.save);
+        a.save.setOnLongClickListener(b->{a.extractionMenu(v);return true;});
+        a.portalAction(top,a.save);
+        a.portalMenu(top,this::showMenu);
         a.screen.addView(top);
         ProgressBar progress=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
-        a.screen.addView(progress,Main.MATCH,a.dp(3));
+        a.screen.addView(progress,Main.MATCH,a.dp(2));
         a.stretch(a.screen,v);
 
         v.setWebChromeClient(new WebChromeClient(){
@@ -165,7 +162,7 @@ final class XhsFocus {
                 applyGuard();
             }
             @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e){
-                if(r.isForMainFrame()&&w==view)a.note("小红书页面加载失败，请检查网络");
+                if(r.isForMainFrame()&&w==view)a.portalError(w,"小红书");
             }
         });
 
@@ -242,7 +239,7 @@ final class XhsFocus {
     void showMenu(){
         boolean hasId=validUid(uid());
         ArrayList<String> opts=new ArrayList<>();
-        opts.add(rawMode?"恢复专注收藏模式":"当前显示原网页（关闭净化与拦截）");
+        opts.add(rawMode?"恢复专注收藏模式":"显示原网页");
         opts.add("回到我的收藏");
         opts.add("刷新当前页");
         if(hasId)opts.add("重新识别小红书账号");
@@ -282,6 +279,14 @@ final class XhsFocus {
         target.evaluateJavascript("window.__leafXhsBack&&window.__leafXhsBack()",val->{
             if(view!=target||a.isDestroyed())return;
             if("true".equals(val))return;
+            String cur=target.getUrl(), id=uid();
+            if(validUid(id)&&cur!=null&&allowedUrl(cur,id,false)){
+                String path=java.net.URI.create(cur).getRawPath().replaceFirst("/+$","");
+                if(path.startsWith("/explore/")||path.startsWith("/discovery/item/")||path.startsWith("/board/")||path.startsWith("/user/profile/"+id+"/")){
+                    if(!Main.backTo(target,u->allowedUrl(u,id,false)&&java.net.URI.create(u).getRawPath().replaceFirst("/+$","").equals("/user/profile/"+id)))goFav();
+                    return;
+                }
+            }
             a.home();
         });
     }
@@ -296,7 +301,7 @@ final class XhsFocus {
 
     void close(){
         exitVideo();
-        view=null;titleView=null;rawBtn=null;modeBtn=null;
+        view=null;titleView=null;rawBtn=null;
     }
 
     final class Bridge {

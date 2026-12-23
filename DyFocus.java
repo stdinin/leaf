@@ -17,7 +17,7 @@ final class DyFocus {
     static final String FOLDER_URL="https://www.douyin.com/user/self?showSubTab=favorite_folder&showTab=favorite_collection";
     final Main a;
     WebView view;
-    TextView titleView,rawBtn,modeBtn;
+    TextView titleView,rawBtn;
     boolean rawMode;
     long lastToast;
     String lastAppliedUrl="";
@@ -93,20 +93,17 @@ final class DyFocus {
         v.addJavascriptInterface(new Bridge(),"LeafDy");
 
         LinearLayout top=a.stack(true);
-        top.addView(a.button("back","返回书架",()->a.home()));
+        top.addView(a.portalBack());
         titleView=a.focusTitle(top,"抖音收藏",()->{
             if(rawMode)toggleRawMode(false);
             else v.loadUrl(FAV_URL);
         });
         rawBtn=a.action("原网页",()->toggleRawMode(!rawMode));
-        a.pad(rawBtn,4,8);rawBtn.setTextSize(13);rawBtn.setMinHeight(a.dp(40));
-        top.addView(rawBtn);
-        modeBtn=a.action("选项",this::showMenu);
-        a.pad(modeBtn,4,8);modeBtn.setTextSize(13);modeBtn.setMinHeight(a.dp(40));
-        top.addView(modeBtn);
+        a.portalAction(top,rawBtn);
+        a.portalMenu(top,this::showMenu);
         a.screen.addView(top);
         ProgressBar progress=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
-        a.screen.addView(progress,Main.MATCH,a.dp(3));
+        a.screen.addView(progress,Main.MATCH,a.dp(2));
         a.stretch(a.screen,v);
 
         v.setWebChromeClient(new WebChromeClient(){
@@ -167,7 +164,7 @@ final class DyFocus {
                 applyGuard();
             }
             @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e){
-                if(r.isForMainFrame()&&w==view)a.note("抖音页面加载失败，请检查网络");
+                if(r.isForMainFrame()&&w==view)a.portalError(w,"抖音");
             }
         });
 
@@ -209,7 +206,7 @@ final class DyFocus {
 
     void showMenu(){
         String[] opts={
-            rawMode?"恢复专注收藏模式":"当前显示原网页（关闭重排与拦截）",
+            rawMode?"恢复专注收藏模式":"显示原网页",
             "回到收藏视频",
             "打开我的收藏夹",
             "刷新当前页"
@@ -251,7 +248,7 @@ final class DyFocus {
             if("true".equals(val))return;
             String cur=target.getUrl();
             if(isDetailUrl(cur)){
-                target.loadUrl(FAV_URL);
+                if(!Main.backTo(target,u->allowedUrl(u,false)&&!isAuthUrl(u)&&!isDetailUrl(u)))target.loadUrl(FAV_URL);
                 return;
             }
             a.home();
@@ -284,7 +281,7 @@ final class DyFocus {
 
     void close(){
         exitVideo();
-        view=null;titleView=null;rawBtn=null;modeBtn=null;
+        view=null;titleView=null;rawBtn=null;
     }
 
     final class Bridge {

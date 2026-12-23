@@ -1,4 +1,4 @@
-"""Regression test for assets/x_focus.js (390x844 X Likes & Bookmarks focus mode without data-testid)."""
+"""Regression test for assets/x_focus.js (Portrait and landscape X Likes & Bookmarks focus mode without data-testid)."""
 import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -77,6 +77,132 @@ LOGIN_HTML = """<!doctype html><html><head><meta charset="utf-8"></head><body>
 </body></html>"""
 
 
+BOOKMARKS_HTML = """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<style>
+body {font:15px sans-serif;margin:0}
+#react-root {min-width:1200px;display:flex}
+header[role=banner] {width:250px}
+main {width:990px;min-width:990px;margin-left:240px}
+header,#column,#feed,.row,article {min-width:600px;width:600px}
+#column {border:1px solid silver}
+article {padding:12px}
+article [lang] {white-space:nowrap;min-width:550px}
+[role=group] {display:flex;width:510px;min-width:510px;height:24px;justify-content:space-between}
+[role=group] button {padding:4px}
+[role=tablist] {width:600px;display:flex}
+[role=tab] {min-width:300px}
+</style></head><body>
+<div id="react-root">
+<header role="banner"><nav aria-label="Primary"><a href="/home">主页</a></nav></header>
+<main>
+  <div id="column">
+    <header>
+      <div>历史记录</div>
+      <div role="tablist">
+        <button role="tab" id="bookmarks" onclick="history.pushState({},'', '/i/history/bookmarks')">书签</button>
+        <button role="tab" id="likes" onclick="history.pushState({},'', '/i/history/likes')">喜欢</button>
+      </div>
+    </header>
+    <div id="feed">
+      <div class="row">
+        <article>
+          <strong>林中拾页</strong> <span>昨天</span>
+          <div lang="zh" id="post">一条包含长链接的帖子，点击下方的操作可查看回复。<a href="/who/status/123" id="long-link"></a></div>
+          <img width="1024" height="450" alt="示例图" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1024' height='450'%3E%3Crect width='1024' height='450' fill='silver'/%3E%3C/svg%3E">
+          <div role="group" aria-label="帖子操作">
+            <button id="comments" onclick="document.querySelector('#later').hidden=false">回复 156</button>
+            <button>转发</button><button>赞 234</button>
+            <button id="bookmark" onclick="this.textContent='已收藏'">收藏</button>
+            <button>分享</button>
+          </div>
+        </article>
+      </div>
+    </div>
+    <div id="later" hidden>回复已展开</div>
+  </div>
+</main>
+</div>
+<script>document.getElementById('long-link').textContent='https://x.com/'+'example'.repeat(14)</script>
+</body></html>"""
+
+
+def check_mobile_layout(browser, serve, errors):
+    page = browser.new_page(viewport={"width": 320, "height": 640}, is_mobile=True, has_touch=True)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route("**/*", serve)
+    page.goto("https://x.com/i/history/bookmarks")
+    page.evaluate(JS + "\nwindow.__leafXApply({unlocked:false});")
+    page.evaluate(JS + "\nwindow.__leafXApply({unlocked:false});")
+    assert page.locator("#leaf-x-focus-style").count() == 1
+    assert page.locator('[role="banner"]').is_hidden()
+    assert page.locator("#likes").is_visible()
+    sizes = [(320, 640), (360, 780), (412, 915), (844, 390)]
+
+    def check_bounds(selector, min_height=0):
+        rects = page.locator(selector).evaluate_all("""els => els.map(el => {
+            const b=el.getBoundingClientRect()
+            return [b.x,b.right,b.height,el.clientWidth,el.scrollWidth,el.outerHTML.slice(0,55)]
+        })""")
+        assert rects, selector
+        for rect in rects:
+            x, right, height, cw, sw, _ = rect
+            assert x >= -1 and right <= w + 1 and height >= min_height, (w, selector, rect)
+            assert sw <= cw + 1, (w, selector, rect)
+
+    for w, h in sizes:
+        page.set_viewport_size({"width": w, "height": h})
+        page.wait_for_function("width => innerWidth === width", arg=w)
+        check_bounds('main,#column,#feed,.row,article,#post,img,[role="group"]')
+        check_bounds('[role="tab"],[role="group"] button', 44)
+        assert page.locator("img").evaluate("el=>Math.abs(el.height-el.width*450/1024)<1")
+        if w > 620:
+            col = page.locator("#column").bounding_box()
+            assert abs(col["x"] * 2 + col["width"] - w) < 1
+        assert page.locator("#post").bounding_box()["width"] >= min(w, 600) - 26
+        assert page.locator("#post").evaluate("el=>el.scrollHeight<=el.clientHeight+1")
+        assert page.locator("#column").evaluate("el=>getComputedStyle(el).borderLeftWidth==='0px'")
+        page.locator("#likes").tap()
+        assert page.url.endswith("/i/history/likes")
+        page.locator("#bookmarks").tap()
+        assert page.url.endswith("/i/history/bookmarks")
+        page.locator("#comments").tap()
+        assert page.locator("#later").is_visible()
+        page.locator("#bookmark").tap()
+        assert page.locator("#bookmark").inner_text() == "已收藏"
+
+    # A virtualized feed may add an entire new desktop-width row without navigation.
+    page.set_viewport_size({"width": 320, "height": 640})
+    w = 320
+    page.evaluate("""() => {
+        document.getElementById("feed").insertAdjacentHTML('beforeend',
+          '<div id="new-row" class="row"><article><div lang="zh">加载更多</div></article></div>')
+    }""")
+    page.wait_for_function("document.querySelector('#new-row').offsetWidth<=320")
+    check_bounds("#new-row,#new-row article")
+
+    # A post saying "Discover more" is content, not a recommendation heading.
+    page.goto("https://x.com/who/status/123")
+    page.evaluate("""() => {
+        document.querySelector('#main-tweet').insertAdjacentHTML('beforeend','<span>发现更多</span>')
+        document.querySelector('#reply-tweet').insertAdjacentHTML('beforeend','<span>Discover more</span>')
+        document.querySelector('#photo-modal').insertAdjacentHTML('beforebegin','<div role="dialog" hidden><button aria-label="Close"></button></div>')
+    }""")
+    page.evaluate(JS + "\nwindow.__leafXApply({unlocked:false});")
+    for w, h in sizes:
+        page.set_viewport_size({"width": w, "height": h})
+        page.wait_for_function("width => innerWidth === width", arg=w)
+        assert page.locator("#reply-tweet").is_visible()
+        assert page.locator("#main-tweet").is_visible()
+        assert page.locator("#cell-discover-rec").is_hidden()
+        check_bounds("#cell-main,#cell-reply,#main-tweet,#reply-tweet")
+    page.evaluate("document.getElementById('photo-modal').style.display='block'")
+    assert page.evaluate("window.__leafXBack()") is True
+    assert page.locator("#photo-modal").is_hidden()
+    page.evaluate("document.querySelector('#cell-discover-hdr').textContent='新的回复'")
+    page.wait_for_selector("#cell-discover-rec", state="visible")
+    page.close()
+
+
 def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ["CHROMIUM"], args=["--no-sandbox"])
@@ -88,6 +214,8 @@ def main():
             u = route.request.url
             if "/i/flow/login" in u or "/i/jf/onboarding" in u:
                 route.fulfill(status=200, content_type="text/html", body=LOGIN_HTML)
+            elif "/i/history/bookmarks" in u:
+                route.fulfill(status=200, content_type="text/html", body=BOOKMARKS_HTML)
             elif "/status/" in u:
                 route.fulfill(status=200, content_type="text/html", body=DETAIL_HTML)
             elif route.request.resource_type == "document":
@@ -176,8 +304,9 @@ def main():
         assert "#/s/password/step2" in page.evaluate("location.href"), "Onboarding step pushState must not be blocked"
         assert ["login"] in page.evaluate("window.__events")
 
+        check_mobile_layout(browser, serve, errors)
         assert not errors, errors
-        print("PASS X Likes & Bookmarks focus mode: semantic selectors, chrome/FAB/ads/Discover-more hidden, replies kept, SPA/click/window.open/Back/login guards")
+        print("PASS X Likes & Bookmarks focus mode: 320/360/390/412/844px, tap targets, dynamic feed, semantic selectors, chrome/FAB/ads/Discover-more hidden, replies kept, SPA/click/window.open/Back/login guards")
         browser.close()
 
 

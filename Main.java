@@ -72,7 +72,7 @@ public class Main extends Activity {
     static void remove(File file){Archive.deleteTree(file);}
     void flush(){
         cookies.flush();
-        if(web!=null&&reading!=null)prefs.edit().putInt("scroll"+reading,web.getScrollY()).apply();
+        if(web!=null&&reading!=null&&!reviewingNote)prefs.edit().putInt("scroll"+reading,web.getScrollY()).apply();
     }
     XhsFocus xhsFocus;
     BiliFocus biliFocus;
@@ -81,21 +81,107 @@ public class Main extends Activity {
     ZhFocus zhFocus;
     boolean inFocusPortal(){return xhsFocus!=null||biliFocus!=null||xFocus!=null||dyFocus!=null||zhFocus!=null;}
     boolean fullScreenMode(){return reading!=null||inFocusPortal();}
+    Typeface bundled(String file,Typeface fallback){
+        try{return Typeface.createFromAsset(getAssets(),file);}catch(RuntimeException missing){return fallback;}
+    }
+    ImageView portalBack(){
+        ImageView arrow=button("back","返回上一级，长按回到收藏",this::onBackPressed);
+        arrow.setLayoutParams(new LinearLayout.LayoutParams(dp(48),dp(48)));
+        pad(arrow,13,13);
+        arrow.setOnLongClickListener(v->{if(!saving)home();return true;});
+        return arrow;
+    }
     TextView focusTitle(LinearLayout top,String label,Runnable click){
-        pad(top,2,0);
         TextView t=action(label,click);
-        t.setTextSize(14);t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        t.setPadding(dp(2),dp(8),dp(4),dp(8));t.setMinHeight(dp(40));
+        t.setTextSize(15);t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        t.setPadding(0,dp(8),dp(4),dp(8));t.setMinHeight(dp(48));
         t.setSingleLine();t.setEllipsize(TextUtils.TruncateAt.END);
         stretch(top,t);return t;
+    }
+    void portalAction(LinearLayout top,TextView t){
+        t.setMinWidth(dp(48));t.setMinHeight(dp(48));t.setMaxWidth(dp(80));
+        t.setTextSize(14);t.setSingleLine();t.setEllipsize(TextUtils.TruncateAt.END);
+        pad(t,6,8);
+        t.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(dark?0x22ffffff:0x17000000),null,shape(Color.WHITE,8)));
+        top.addView(t);
+    }
+    void portalMenu(LinearLayout top,Runnable menu){
+        ImageView b=button("dots","更多选项",()->{if(!saving)menu.run();});
+        top.addView(b,dp(48),dp(48));
+    }
+    void portalError(WebView owner,String platform){
+        if(owner!=web||isFinishing()||isDestroyed())return;
+        dialogBuilder().setTitle(platform+"暂时无法打开").setMessage("检查网络后可以重试，也可以先读本地文章。")
+            .setPositiveButton("重试",(d,k)->{if(web==owner)owner.reload();})
+            .setNeutralButton("回到收藏",(d,k)->{if(web==owner)home();})
+            .setNegativeButton("取消",null).show();
+    }
+    static boolean backTo(WebView target,java.util.function.Predicate<String> allowed){
+        WebBackForwardList list=target.copyBackForwardList();
+        int now=list.getCurrentIndex();
+        for(int i=now-1;i>=0;i--){
+            WebHistoryItem page=list.getItemAtIndex(i);
+            if(page!=null&&allowed.test(page.getUrl())&&target.canGoBackOrForward(i-now)){
+                target.goBackOrForward(i-now);return true;
+            }
+        }
+        return false;
+    }
+    void extractionMenu(WebView v){
+        if(saving||v!=web)return;
+        menu("提取方式",new String[]{"智能提取","按通用规则重新提取","整页正文","滚动加载后提取"},i->{
+            if(web!=v||saving)return;
+            if(i==3)loadMore(v,0,0);else extractWith(v,i);
+        });
     }
     void openXhsFocus(){hub=true;marked=false;pauseSync();reset();xhsFocus=new XhsFocus(this);immersive(getWindow());screen.requestApplyInsets();xhsFocus.open();}
     void openBiliFocus(){hub=true;marked=false;pauseSync();reset();biliFocus=new BiliFocus(this);immersive(getWindow());screen.requestApplyInsets();biliFocus.open();}
     void openXFocus(){hub=true;marked=false;pauseSync();reset();xFocus=new XFocus(this);immersive(getWindow());screen.requestApplyInsets();xFocus.open();}
     void openDyFocus(){hub=true;marked=false;pauseSync();reset();dyFocus=new DyFocus(this);immersive(getWindow());screen.requestApplyInsets();dyFocus.open();}
     void openZhFocus(){hub=true;marked=false;pauseSync();reset();zhFocus=new ZhFocus(this);immersive(getWindow());screen.requestApplyInsets();zhFocus.open();}
-    void openHub(){hub=true;marked=false;offset=0;home();}
+    void openHub(){
+        if(hub&&hubList!=null){hubList.smoothScrollTo(0,0);return;}
+        hub=true;marked=false;offset=0;home();
+    }
+    ScrollView hubList;
+    int hubScroll;
+    TextView hubSync,hubQueue;
+    final BrowsePlace shelfPlace=new BrowsePlace(), marksPlace=new BrowsePlace();
+    static class BrowsePlace {
+        String scope="",id="";
+        int index,top;
+        static String id(Object item){
+            if(item instanceof File)return ((File)item).getName();
+            if(item instanceof Clip){
+                Clip c=(Clip)item;
+                return c.file.getName()+"/"+c.n.optString("id",Integer.toString(c.rawIndex));
+            }
+            return "";
+        }
+        void capture(ListView view,String filter){
+            if(view.getChildCount()==0||view.getAdapter()==null)return;
+            index=view.getFirstVisiblePosition();
+            if(index<0||index>=view.getCount())return;
+            id=id(view.getItemAtPosition(index));scope=filter;
+            top=view.getChildAt(0).getTop()-view.getListPaddingTop();
+        }
+        void restore(ListView view,String filter){
+            if(!filter.equals(scope)||id.isEmpty())return;
+            int n=view.getCount(), where=Math.min(index,n-1);
+            if(where<0)return;
+            if(!id.equals(id(view.getItemAtPosition(where))))
+                for(int i=0;i<n;i++)if(id.equals(id(view.getItemAtPosition(i)))){where=i;break;}
+            view.setSelectionFromTop(where,top);
+        }
+    }
+    BrowsePlace shownPlace;
+    String shownScope="";
+    void rememberList(){
+        if(hubList!=null)hubScroll=hubList.getScrollY();
+        if(listing!=null&&shownPlace!=null)shownPlace.capture(listing,shownScope);
+    }
     void reset(){
+        rememberList();shownPlace=null;hubList=null;hubSync=hubQueue=null;
         flush();
         if(xhsFocus!=null){xhsFocus.close();xhsFocus=null;}
         if(biliFocus!=null){biliFocus.close();biliFocus=null;}
@@ -109,9 +195,9 @@ public class Main extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         prefs=getSharedPreferences("leaf",0);palette();
-        regular=Typeface.createFromAsset(getAssets(),"Regular.ttf");bold=Typeface.createFromAsset(getAssets(),"Bold.ttf");
+        regular=bundled("Regular.ttf",Typeface.SERIF);bold=bundled("Bold.ttf",Typeface.create(Typeface.SERIF,Typeface.BOLD));
         sort=prefs.getInt("sort",0);
-        shelf=new File(getFilesDir(),"articles");shelf.mkdirs();
+        shelf=new File(getFilesDir(),"articles");shelf.mkdirs();ArticleSwap.recover(shelf);
         cookies.setAcceptCookie(true);
         screen=stack(false);screen.setBackgroundColor(PAPER);setContentView(screen);immersive(getWindow());
         screen.setOnApplyWindowInsetsListener((view,insets)->{
@@ -129,7 +215,9 @@ public class Main extends Activity {
                 bottom=Math.max(bottom,insets.getSystemWindowInsetBottom());
             }
             if(android.os.Build.VERSION.SDK_INT<30)top=Math.max(top,insets.getSystemWindowInsetTop());
-            view.setPadding(left,fullScreenMode()?0:top,right,bottom);
+            // Keep controls below actual notches without reserving a hidden status bar.
+            int safeTop=android.os.Build.VERSION.SDK_INT>=28&&insets.getDisplayCutout()!=null?insets.getDisplayCutout().getSafeInsetTop():0;
+            view.setPadding(left,fullScreenMode()?(inFocusPortal()?safeTop:0):top,right,bottom);
             return insets;
         });
         screen.requestApplyInsets();
@@ -423,7 +511,7 @@ public class Main extends Activity {
         FrameLayout head=new FrameLayout(this);LinearLayout top=stack(true);
         top.addView(button("menu","菜单",this::drawer));stretch(top,new View(this));
         if(hub){
-            top.addView(button("globe","网站与登录",this::settings));
+            top.addView(action("管理",()->FocusHub.edit(this)));
         }else{
             top.addView(button("search","搜索",this::search));
             top.addView(button("offline","离线状态",this::offlineInfo));
@@ -468,36 +556,43 @@ public class Main extends Activity {
         FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(MATCH,MATCH);sp.bottomMargin=dp(60);
         ListView sc=null;
         if(hub){
-            body.addView(FocusHub.build(this),sp);
+            ScrollView scroll=hubList=FocusHub.build(this);
+            body.addView(scroll,sp);
+            int y=hubScroll;
+            scroll.post(()->{if(hubList==scroll)scroll.scrollTo(0,y);});
         }else{
+            shownPlace=marked?marksPlace:shelfPlace;
+            shownScope=new JSONArray(Arrays.asList(mode,category,tag,query,marked?markFilter:sort,flag("asc",""))).toString();
             sc=new ListView(this);listing=sc;sc.setDivider(null);sc.setCacheColorHint(Color.TRANSPARENT);
             body.addView(sc,sp);
         }
-        LinearLayout foot=stack(true);foot.setBackgroundColor(PAPER);foot.setElevation(dp(3));foot.setPadding(dp(0),0,dp(73),0);
-        ImageView sw=icon("switch","切换列表",30,INK,()->ListPicker.show(this));pad(sw,6,6);foot.addView(sw);
+        LinearLayout foot=stack(true);foot.setBackgroundColor(PAPER);foot.setElevation(dp(2));
+        ImageView sw=button("switch","切换列表",()->ListPicker.show(this));pad(sw,14,14);foot.addView(sw,dp(52),dp(52));
         barItem(foot,"inbox","文章",!hub&&!marked,()->{
             if(hub||marked){hub=false;marked=false;offset=0;home();}
             else if(mode!=0||!category.isEmpty()||!tag.isEmpty()||!query.isEmpty())choose(0);
             else if(listing!=null)listing.setSelection(0);
         });
         barItem(foot,"bookmark","收藏",hub&&!marked,this::openHub);
-        barItem(foot,"list","标注",marked,()->{hub=false;marked=true;offset=0;home();});
+        barItem(foot,"list","标注",marked,()->{if(marked&&listing!=null){listing.smoothScrollToPosition(0);return;}hub=false;marked=true;offset=0;home();});
         body.addView(foot,new FrameLayout.LayoutParams(MATCH,dp(60),Gravity.BOTTOM));
-        ImageView add=button("add","添加文章",this::addSheet);add.setOnLongClickListener(x->{input("");return true;});add.setBackground(shape(PAPER,30));pad(add,14,14);add.setElevation(dp(6));
-        overlay(body,add,52,52,Gravity.RIGHT|Gravity.BOTTOM,15,36);
+        ImageView add=button("add","添加文章",this::addSheet);add.setOnLongClickListener(x->{input("");return true;});pad(add,14,14);
+        foot.addView(add,dp(52),dp(52));
         if(hub)return;
         if(marked){markFeed(sc);return;}
         final ListView listRef=sc;
+        final int filterMode=mode;
+        final String filterCategory=category, filterTag=tag;
+        final boolean ascending=flag("asc","");
         final int orderMode=sort;final String activeQuery=query;final List<String> qTerms=Search.terms(activeQuery);
         worker.execute(()->{
             Map<File,JSONObject> metas=new HashMap<>();List<File> dirs=new ArrayList<>();
             File[] all=items();Set<String> hit=Search.find(this,all,activeQuery);
             for(File d:all)try{
                 String id=d.getName();ShelfIndex.MetaCache.Entry cached=metaCache.get(d);JSONObject m=cached.meta();
-                if(!contains("cat",id,category)||!contains("tag",id,tag))continue;
-                String marks=field("marks",id);
-                if(!matchesMode(mode,id,m,marks))continue;
-                if(marked&&!ListPicker.hasActiveMarks(marks))continue;
+                if(!contains("cat",id,filterCategory)||!contains("tag",id,filterTag))continue;
+                String marks=(filterMode==8||!qTerms.isEmpty())?field("marks",id):"";
+                if(!matchesMode(filterMode,id,m,marks))continue;
                 if(!qTerms.isEmpty()&&!hit.contains(id)&&!Search.matchesAll(title(m,id)+" "+m.optString("source")+" "+field("summary",id)+" "+field("cat",id)+" "+field("tag",id)+" "+markText(marks),qTerms))continue;
                 String snip;
                 if(!qTerms.isEmpty()){
@@ -509,8 +604,8 @@ public class Main extends Activity {
             }catch(Exception ignored){}
             dirs.sort((x,y)->{
                 String a=x.getName(),b=y.getName();JSONObject l=metas.get(x),r=metas.get(y);
-                int result=mode==4||orderMode==1?Long.compare(prefs.getLong("seen"+b,0),prefs.getLong("seen"+a,0)):orderMode==2?title(l,a).compareToIgnoreCase(title(r,b)):orderMode==3?Integer.compare(r.optInt("length"),l.optInt("length")):Long.compare(articleTime(y,r),articleTime(x,l));
-                return flag("asc","")?-result:result;
+                int result=filterMode==4||orderMode==1?Long.compare(prefs.getLong("seen"+b,0),prefs.getLong("seen"+a,0)):orderMode==2?title(l,a).compareToIgnoreCase(title(r,b)):orderMode==3?Integer.compare(r.optInt("length"),l.optInt("length")):Long.compare(articleTime(y,r),articleTime(x,l));
+                return ascending?-result:result;
             });
             runOnUiThread(()->{
                 if(listing!=listRef||web!=null||isDestroyed())return;
@@ -531,7 +626,7 @@ public class Main extends Activity {
                         row.removeAllViews();File f=dirs.get(pos);addRow(row,f,metas.get(f));return row;
                     }
                 });
-                listRef.setSelection(Math.min(offset,Math.max(0,dirs.size()-1)));
+                shelfPlace.restore(listRef,shownScope);
             });
         });
     }
@@ -688,7 +783,7 @@ public class Main extends Activity {
                 File original=new File(d,"original");
                 if(!original.exists()){note("没有本地编辑记录");return;}
                 dialogBuilder().setMessage("恢复至首次编辑前的正文？后续修改会被替换。").setPositiveButton("恢复",(a,k)->{
-                    try{if(!id.equals(reading))open(d);saveEdited(id,read(original));}catch(Exception ex){note("恢复失败");}
+                    restoreOriginal(d);
                 }).setNegativeButton("取消",null).show();
             }
         });
@@ -763,6 +858,11 @@ public class Main extends Activity {
     String stateLabel="";
     void syncState(String message){
         stateLabel=message;
+        if(hubSync!=null)hubSync.setText(FocusHub.syncText(this));
+        if(hubQueue!=null){
+            int count=links().size();
+            hubQueue.setText(pendingJob!=null&&!message.isEmpty()?message:(count==0?"添加链接":count+" 条"));
+        }
         if(zhStatus!=null){
             String display=message;
             if(display.isEmpty()&&sync==null){
@@ -1499,80 +1599,154 @@ public class Main extends Activity {
                 if(data.has("blocked")){note(data.optString("blocked"));return;}
                 if(data.optInt("length")<12&&data.getJSONArray("images").length()==0)throw new JSONException("empty");
                 data.put("url",url);
-                String duplicate="";
-                if(!replaceId.isEmpty()&&new File(shelf,replaceId).isDirectory()){
-                    duplicate="将原位替换现有文章并保留原标注（旧正文将备份，可随时恢复）。\n";
-                }else for(File d:items())try{JSONObject savedMeta=new JSONObject(read(new File(d,"meta")));if(!savedMeta.optBoolean(ManduMarks.EXCERPTS)&&linkKey(url).equals(linkKey(savedMeta.optString("url")))){duplicate="链接已收藏，本次将另存一份。\n";break;}}catch(Exception ignored){}
-                String warning=duplicate+data.optString("warning")+data.optString("strategy")+"  ·  ";
-                String[] choices={"保存图文","仅保存文字"};
-                dialogBuilder().setTitle(data.optString("title"))
-                    .setMessage(warning+data.getString("source")+"   ·   "+data.getInt("length")+" 字   ·   "+data.getJSONArray("images").length()+" 张图\n\n"+data.optString("preview")+"…\n\n若正文不完整，请登录、展开全文，或长按「保存」切换提取方式。")
-                    .setPositiveButton(choices[0],(dlg,k)->archive(data,false))
-                    .setNeutralButton(choices[1],(dlg,k)->archive(data,true))
-                    .setNegativeButton("取消",null).show();
-            }catch(Exception ex){note("未识别到正文。请展开全文，或点「选区」手动选择。");}
+                String key=linkKey(url);
+                if(!replaceId.isEmpty()){confirmCapture(v,data,null);return;}
+                worker.execute(()->{
+                    File found=null;
+                    for(File d:items())try{
+                        JSONObject m=metaCache.get(d).meta();
+                        if(!m.optBoolean(ManduMarks.EXCERPTS)&&key.equals(linkKey(m.optString("url")))){found=d;break;}
+                    }catch(Exception ignored){}
+                    File duplicate=found;
+                    runOnUiThread(()->{
+                        if(web==v&&!saving&&!isDestroyed()&&!isFinishing()&&url.equals(v.getUrl()))confirmCapture(v,data,duplicate);
+                    });
+                });
+            }catch(Exception ex){note("未识别到正文。请展开全文或长按保存切换提取方式。");}
         });
     }
-    void archive(JSONObject data,boolean textOnly){
-        if(saving)return;
+    void confirmCapture(WebView owner,JSONObject data,File duplicate){
+        if(web!=owner||saving||!data.optString("url").equals(owner.getUrl()))return;
+        if(duplicate!=null&&duplicate.isDirectory()){
+            dialogBuilder().setTitle("已在书架中").setMessage(data.optString("title"))
+                .setPositiveButton("打开本地文章",(d,k)->{if(owner==web)open(duplicate);})
+                .setNeutralButton("另存一份",(d,k)->confirmCapture(owner,data,null))
+                .setNegativeButton("取消",null).show();
+            return;
+        }
+        boolean replace=!replaceId.isEmpty();
+        LinearLayout body=stack(false);pad(body,22,6);
+        int images=data.optJSONArray("images").length();
+        String detail=data.optString("source")+"   ·   "+data.optInt("length")+" 字"+(images>0?"   ·   "+images+" 张图":"");
+        body.addView(label(detail,13,MUTED,false));
+        String warning=data.optString("warning");
+        if(!warning.isEmpty())body.addView(label(warning,14,INK,false));
+        if(replace)body.addView(label("替换正文并保留标注。首次编辑前的原文可在本机恢复。",14,INK,false));
+        TextView preview=label(data.optString("preview").trim(),15,INK,false);
+        preview.setMaxLines(4);preview.setEllipsize(TextUtils.TruncateAt.END);preview.setLineSpacing(0,1.2f);
+        pad(preview,0,12);body.addView(preview);
+        CheckBox stay=new CheckBox(this);
+        boolean portal=inFocusPortal()&&!replace;
+        if(portal){
+            stay.setText("保存后继续浏览");stay.setTextColor(INK);stay.setMinHeight(dp(48));
+            stay.setChecked(prefs.getBoolean("keepBrowsing",true));body.addView(stay);
+        }
+        ScrollView scroll=new ScrollView(this);scroll.addView(body);
+        android.content.DialogInterface.OnClickListener saveChoice=(dialog,button)->{
+            if(web!=owner||!data.optString("url").equals(owner.getUrl())){note("网页已变化，请重新保存");return;}
+            if(portal)prefs.edit().putBoolean("keepBrowsing",stay.isChecked()).apply();
+            archive(data,button==android.content.DialogInterface.BUTTON_NEUTRAL,portal&&stay.isChecked());
+        };
+        AlertDialog.Builder builder=dialogBuilder().setTitle(data.optString("title")).setView(scroll)
+            .setPositiveButton(replace?"确认替换":images>0?"保存图文":"保存",saveChoice).setNegativeButton("取消",null);
+        if(images>0&&data.optInt("length")>=12)builder.setNeutralButton("仅文字",saveChoice);
+        builder.show();
+    }
+    void archive(JSONObject data,boolean textOnly,boolean stay){
+        if(saving||web==null)return;
+        final String target=replaceId;
+        boolean replace=!target.isEmpty();
+        if(replace&&(!new File(shelf,target).isDirectory()||!inFlight.add(target))){
+            note("文章已移除或正在补图，请稍后重试");return;
+        }
+        WebView owner=web;
+        String ua=owner.getSettings().getUserAgentString(),requested=sourceURL;
+        String previousLabel=save.getText().toString();
         pauseSync();saving=true;cancel=false;save.setText("停止");
-        String ua=web.getSettings().getUserAgentString(), requested=sourceURL;
-        final String targetReplaceId=replaceId;
         worker.execute(()->{
-            boolean replacing=!targetReplaceId.isEmpty()&&new File(shelf,targetReplaceId).isDirectory();
-            String id=replacing?targetReplaceId:Long.toString(System.currentTimeMillis());
-            File tmp=new File(shelf,"tmp"+System.currentTimeMillis()+"-"+UUID.randomUUID().toString().substring(0,6)),dest=new File(shelf,id);
+            File stage=null;
             try{
-                if(!tmp.mkdirs())throw new IOException();
+                stage=ArticleSwap.stage(shelf);
+                String id=replace?target:Long.toString(System.currentTimeMillis());
+                File dest=new File(shelf,id);
                 String html=data.getString("html");
                 JSONArray urls=data.getJSONArray("images");
-                int missing=0;
-                long remaining=160L*1024*1024;
+                int count=textOnly?0:urls.length();
                 if(textOnly)html=html.replaceAll("(?i)<img[^>]*>","");
-                else for(int i=0;i<urls.length();i++){
-                    if(cancel)throw new InterruptedException();
-                    final int at=i+1;
-                    runOnUiThread(()->save.setText(at+"/"+urls.length()+" 停止"));
-                    File img=new File(tmp,"i"+i);
-                    try{
-                        if(i>=400||remaining<=0){missing+=urls.length()-i;break;}
-                        String link=urls.getString(i);
-                        downloadWithRetry(link,data.getString("url"),ua,img,Math.min(remaining,16L<<20));
-                        remaining-=img.length();
-                    }catch(IOException ex){img.delete();missing++;}
+                if(count>0){
+                    write(new File(stage,"links"),urls.toString());
+                    write(new File(stage,"auto-images"),"1");
                 }
-                if(cancel)throw new InterruptedException();
-                if(missing>0)write(new File(tmp,"links"),urls.toString());data.remove("html");data.remove("images");
-                data.put("missing",missing).put("date",new SimpleDateFormat("MM月dd日",Locale.CHINA).format(new Date()));
-                if(replacing){
+                data.remove("html");data.remove("images");
+                data.put("missing",count).put("date",new SimpleDateFormat("MM月dd日",Locale.CHINA).format(new Date()));
+                if(replace){
                     JSONObject oldMeta=new JSONObject(read(new File(dest,"meta")));
                     if(oldMeta.has("importedAt"))data.put("importedAt",oldMeta.getLong("importedAt"));
-                    File oldBody=new File(dest,"body"),oldOrig=new File(dest,"original");
-                    if(!oldOrig.exists()&&oldBody.isFile())atomic(dest,"original",read(oldBody));
-                    File[] oldFiles=dest.listFiles();
-                    if(oldFiles!=null)for(File f:oldFiles)if(f.getName().matches("i[0-9]+")||f.getName().equals("links")||f.getName().equals("auto-images"))f.delete();
-                    File[] newFiles=tmp.listFiles();
-                    if(newFiles!=null)for(File f:newFiles)if(f.getName().matches("i[0-9]+")||f.getName().equals("links"))Files.move(f.toPath(),new File(dest,f.getName()).toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                    atomic(dest,"body",html);atomic(dest,"meta",data.toString());
-                    new File(dest,"index").delete();remove(tmp);
-                }else{
-                    write(new File(tmp,"body"),html);write(new File(tmp,"meta"),data.toString());
-                    if(!tmp.renameTo(dest))throw new IOException();
                 }
-                manduImport.attach(dest,data.optString("url"),requested);
+                write(new File(stage,"body"),html);write(new File(stage,"meta"),data.toString());
+                if(cancel||Thread.currentThread().isInterrupted())throw new InterruptedException();
+                if(replace){
+                    synchronized(Main.this){ArticleSwap.replace(dest,stage);}
+                }else if(dest.exists()||!stage.renameTo(dest))throw new IOException();
+                stage=null;
                 metaCache.invalidate(id);
+                manduImport.attach(dest,data.optString("url"),requested);
                 String zh=Zhihu.canonical(data.optString("url"));
                 if(zh!=null)prefs.edit().putBoolean("zhSeen"+Zhihu.identity(zh),true).apply();
                 runOnUiThread(()->{
-                    saving=false;replaceId="";if(isDestroyed())return;query="";mode=0;marked=false;hub=false;category="";tag="";offset=0;
-                    ArrayList<String> pending=links();if(pending.removeIf(s->linkKey(s).equals(linkKey(sourceURL))||linkKey(s).equals(linkKey(data.optString("url"))))){storeLinks(pending);prefs.edit().remove(reviewKey(sourceURL)).remove(reviewKey(data.optString("url"))).apply();}
-                    open(dest);schedulePending();note(replacing?(data.optInt("missing")==0?"已原位替换正文，保留原标注":"已原位替换正文，有 "+data.optInt("missing")+" 张图片未下载"):(data.optInt("missing")==0?"已保存到本机":"正文已保存，有 "+data.optInt("missing")+" 张图片未下载"));
+                    if(replace)inFlight.remove(id);
+                    saving=false;replaceId="";
+                    if(isDestroyed())return;
+                    if(count>0)queuePictures(dest,ua);
+                    ArrayList<String> pending=links();
+                    if(pending.removeIf(s->linkKey(s).equals(linkKey(requested))||linkKey(s).equals(linkKey(data.optString("url"))))){
+                        storeLinks(pending);
+                        prefs.edit().remove(reviewKey(requested)).remove(reviewKey(data.optString("url"))).apply();
+                    }
+                    if(web==owner){
+                        save.setText(previousLabel);
+                        if(!stay){open(dest);schedulePending();}
+                    }
+                    String status=replace?"已替换正文，保留原标注":"已保存到文章";
+                    note(count>0?status+"，正在补齐 "+count+" 张图片":status);
                 });
             }catch(Exception ex){
-                remove(tmp);
-                runOnUiThread(()->{saving=false;if(!isDestroyed()){save.setText("保存");note(cancel?"已停止保存":"未能保存，请检查可用空间后重试");}});
+                if(stage!=null)remove(stage);
+                if(replace)inFlight.remove(target);
+                runOnUiThread(()->{
+                    saving=false;if(isDestroyed())return;
+                    if(web==owner)save.setText(previousLabel);
+                    note(cancel?"已停止保存":"未能保存，请检查可用空间后重试");
+                });
             }
         });
+    }
+    void restoreOriginal(File dir){
+        String id=dir.getName();
+        if(!ArticleSwap.hasMediaHistory(dir)){
+            try{if(!id.equals(reading))open(dir);saveEdited(id,read(new File(dir,"original")));}catch(Exception ex){note("恢复失败");}
+            return;
+        }
+        if(busy||lanJob!=null||!inFlight.add(id)){note("文章正在处理，请稍后重试");return;}
+        WebView owner=web;
+        background(()->{
+            File next=null;
+            try{
+                next=ArticleSwap.prepareRestore(dir);
+                JSONObject m=new JSONObject(read(new File(next,"meta")));
+                String plain=Html.fromHtml(read(new File(next,"body")),0).toString().trim();
+                m.put("length",plain.length()).put("preview",plain.substring(0,Math.min(plain.length(),120)));
+                write(new File(next,"meta"),m.toString());
+                synchronized(Main.this){ArticleSwap.replace(dir,next);}
+                metaCache.invalidate(id);
+                runOnUiThread(()->{
+                    if(isDestroyed())return;
+                    if(web==owner&&id.equals(reading))open(dir);
+                    else if(web==null)home();
+                });
+                return "已恢复原文和本地图片";
+            }finally{inFlight.remove(id);if(next!=null&&next.exists())remove(next);}
+        },false);
     }
     static String imageMime(File f){
         if(f==null||!f.isFile()||f.length()==0)return null;
@@ -1673,6 +1847,7 @@ public class Main extends Activity {
             reset();reading=d.getName();immersive(getWindow());screen.requestApplyInsets();
             WebView v=makeWeb();
             boolean jumpFromMarks=jumpIndex>=0&&d.getName().equals(jumpId);
+            reviewingNote=jumpFromMarks;
             if(!jumpFromMarks)prefs.edit().putLong("seen"+reading,System.currentTimeMillis()).apply();
             v.addJavascriptInterface(new NoteBridge(reading),"LeafNotes");
             v.getSettings().setDomStorageEnabled(true);v.getSettings().setTextZoom(100);
@@ -1725,22 +1900,24 @@ public class Main extends Activity {
     FrameLayout readingFrame;
     int markFilter=0,jumpIndex=-1;
     String jumpId="";
+    boolean reviewingNote;
     final String[] markFilters={"全部标注","有笔记","高亮","划线","书签","黄色","绿色","蓝色","粉色","橙色","青色"};
     void filterMarks(){menu("筛选标注",markFilters,k->{markFilter=k;offset=0;home();});}
     static class Clip{
         File file;String title;JSONObject n;int index,rawIndex;long time;
     }
     void markFeed(ListView view){
-        final int kind=markFilter;
+        final int kind=markFilter, filterMode=mode;
+        final String filterCategory=category,filterTag=tag;
         final List<String> qTerms=Search.terms(query);
         worker.execute(()->{
             List<Clip> clips=new ArrayList<>();
             for(File f:items())try{
                 String id=f.getName();
-                if(!contains("cat",id,category)||!contains("tag",id,tag))continue;
+                if(!contains("cat",id,filterCategory)||!contains("tag",id,filterTag))continue;
                 String raw=field("marks",id);if(raw.isEmpty())continue;
                 JSONObject metaObj=metaCache.get(f).meta();
-                if(!matchesMode(mode,id,metaObj,raw))continue;
+                if(!matchesMode(filterMode,id,metaObj,raw))continue;
                 JSONArray a=new JSONArray(raw);String title=title(metaObj,id);
                 int activeIdx=0;
                 for(int i=0;i<a.length();i++){
@@ -1763,7 +1940,7 @@ public class Main extends Activity {
                         if(clips.isEmpty()){TextView t=label(kind==0&&qTerms.isEmpty()?"长按正文即可添加标注":"没有匹配的标注",15,MUTED,false);t.setGravity(Gravity.CENTER);pad(t,18,76);return t;}
                         return clipRow(clips.get(i));
                     }
-                });view.setSelection(Math.min(offset,Math.max(0,clips.size()-1)));
+                });marksPlace.restore(view,shownScope);
             });
         });
     }
@@ -1788,8 +1965,8 @@ public class Main extends Activity {
         LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(MATCH,WRAP);qp.topMargin=dp(9);row.addView(quote,qp);
         String memo=n.optString("memo").trim();
         if(!memo.isEmpty()){
-            LinearLayout box=stack(true);View line=new View(this);line.setBackgroundColor(dark?0xff555555:0xffcccccc);box.addView(line,dp(3),MATCH);
-            TextView m=label(memo,14,INK,false);pad(m,8,6);stretch(box,m);
+            LinearLayout box=stack(true);
+            TextView m=label(memo,14,INK,false);pad(m,0,4);stretch(box,m);
             LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(MATCH,WRAP);mp.topMargin=dp(7);row.addView(box,mp);
         }
         row.setOnClickListener(v->{offset=listing.getFirstVisiblePosition();jumpId=c.file.getName();jumpIndex=c.index;open(c.file);});
@@ -1979,7 +2156,7 @@ public class Main extends Activity {
         final boolean[] readerInteracted={false};
         v.setOnScrollChangeListener((x,l,t,ol,ot)->{
             int max=Math.round(v.getContentHeight()*getResources().getDisplayMetrics().density)-v.getHeight();
-            if(max>0&&t!=ot){
+            if(!reviewingNote&&max>0&&t!=ot){
                 SharedPreferences.Editor progress=prefs.edit()
                     .putInt("pct"+d.getName(),Math.min(100,Math.round(t*100f/max)));
                 if(readerInteracted[0])progress.putLong("progressAt"+d.getName(),System.currentTimeMillis());
@@ -2043,7 +2220,8 @@ public class Main extends Activity {
     }
     public class NoteBridge {
         final String key;
-        NoteBridge(String id){key="marks"+id;}
+        final boolean preview;
+        NoteBridge(String id){key="marks"+id;preview=reviewingNote;}
         @JavascriptInterface public void toggle(){
             runOnUiThread(()->{
                 if(reading==null||!("marks"+reading).equals(key)||readerBottom==null)return;
@@ -2072,7 +2250,7 @@ public class Main extends Activity {
                 try{new JSONArray(json);return putHeavy("marks",id,json)?"ok":"fail";}catch(Exception ignored){return "fail";}
             }
         }
-        @JavascriptInterface public void position(String s){if(s!=null&&s.length()<4096)putHeavy("spot",key.substring(5),s);}
+        @JavascriptInterface public void position(String s){if(!preview&&s!=null&&s.length()<4096)putHeavy("spot",key.substring(5),s);}
         @JavascriptInterface public void outline(String s){if(s!=null&&s.length()<300000)putHeavy("outline",key.substring(5),s);}
     }
     static final String[] FIELDS=ShelfMerge.FIELDS;

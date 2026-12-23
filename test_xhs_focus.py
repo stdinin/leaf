@@ -1,5 +1,4 @@
-"""Regression test for assets/xhs_focus.js (390x844 Xiaohongshu collections-only focus mode)."""
-import json
+"""Offline mobile layout, gesture and navigation regression tests for Xiaohongshu Collections."""
 import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -107,6 +106,201 @@ LOGIN_HTML = """<!doctype html><html><head><meta charset="utf-8"></head><body>
 </body></html>"""
 
 
+# Simulate an unresponsive desktop SPA. Dimensions and inline positioning are
+# intentionally much larger than a phone. No requests go to the actual site.
+DESKTOP_CSS = """
+body {font:15px sans-serif; color: #232323;}
+a {text-decoration:none;color:inherit}
+#global,.main-container,#userPageContainer,.feeds-container {width:1170px;min-width:1170px;margin-left:160px}
+.sub-tab-list {width:900px}
+.sub-tab-list .active {font-weight:700}
+.feeds-container {position:relative;height:5000px}
+.note-item,.board-item {position:absolute;width:260px}
+.note-item .cover {display:block;position:relative;height:350px;overflow:hidden;border-radius:9px}
+.note-item .cover img {position:absolute;width:100%;height:100%}
+.note-item .footer {padding:6px 4px}
+.note-item .title {display:block;font-weight:600}
+.note-item .author-link {display:block;color:#666;font-size:13px;margin-top:4px}
+.note-detail-mask {position:fixed;left:42px;top:40px;width:1052px;height:780px;background:white}
+.note-container {display:flex;width:980px;height:720px;transform:translate(65px,20px);overflow:hidden}
+.media-container,.xhs-slider-container {width:610px;height:720px}
+.interaction-container {width:370px;min-width:370px;overflow:hidden}
+.note-scroller {width:370px;overflow-y:auto;height:450px}
+.note-content,.comments-container {width:370px;padding:24px}
+.note-content h1 {margin-top:0}
+.note-content .bottom-container {font-size:13px;color:#666}
+.comment-item .content {white-space:nowrap}
+.show-more {color:#487ba4}
+.close-box {position:absolute;left:-50px;top:-50px}
+"""
+
+# Simulate SPA updates without rebuilding the document. The same nodes retain
+# their original event handlers and can be tapped before and after rotation.
+DESKTOP_SETUP = """() => {
+    window.inFavCount = 0
+    window.LeafXhs = {onInFav: () => inFavCount++}
+    const list = document.querySelector('.feeds-container')
+    const template = list.firstElementChild.cloneNode(true)
+    list.textContent = ''
+    const picture = (i, w, h) => {
+        const fill = ['#86a6b9','#cb8e5d','#658879','#c6a28e'][i%4]
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="${fill}"/></svg>`
+        return 'data:image/svg+xml,' + encodeURIComponent(svg)
+    }
+    window.appendNotes = n => {
+        for(let j=0;j<n;j++){
+            const i=list.children.length
+            const card=template.cloneNode(true)
+            card.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'))
+            card.style.transform = 'translate('+(i%4*280)+'px,'+(Math.floor(i/4)*420)+'px)'
+            const img=new Image()
+            img.src=picture(i,240,300)
+            card.querySelector('.cover').replaceChildren(img)
+            card.querySelector('.title').textContent=['清晨的山顶','书桌上的一束花','成都小吃记录','散步时遇见的猫'][i%4]
+            if(i===7)card.querySelector('.title').textContent='LongTitle'.repeat(9)
+            card.querySelector('.cover').onclick = e => {
+                e.preventDefault()
+                history.pushState({},'',e.currentTarget.href)
+                document.getElementById('modal').style.display='block'
+            }
+            list.append(card)
+        }
+    }
+    appendNotes(12)
+    document.querySelector('#sub-board').onclick=()=>{window.boardTapped=true}
+    document.querySelector('.xhs-slider-container img').src=picture(1,750,1250)
+    document.querySelector('#detail-desc').append(' 很长的正文。'.repeat(38))
+    document.querySelector('.comment-item .content').append('LongComment'.repeat(25))
+    document.querySelector('#modal-close').textContent='×'
+}"""
+
+
+def mobile_layout(browser):
+    page = browser.new_page(viewport={"width": 320, "height": 640}, is_mobile=True, has_touch=True)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.set_default_timeout(10000)
+    page.route("**/*", lambda r: r.fulfill(status=200, content_type="text/html", body=PROFILE_HTML)
+               if r.request.resource_type == "document" else r.abort())
+    page.goto(f"https://www.xiaohongshu.com/user/profile/{OWN_UID}?tab=fav&subTab=note")
+    page.add_style_tag(content=DESKTOP_CSS)
+    page.evaluate(DESKTOP_SETUP)
+    page.evaluate(JS + "\nwindow.__leafXhsApply({uid:'', unlocked:false});")
+    page.wait_for_function("innerWidth === 320")
+    page.locator("#sub-board").tap()
+    assert page.evaluate("window.boardTapped")
+    assert page.locator("#sub-board").bounding_box()["height"] >= 44
+
+    for width, height, columns in [(320, 640, 2), (390, 844, 2), (640, 320, 3), (844, 390, 4)]:
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("w => innerWidth === w", arg=width)
+        assert page.evaluate("document.documentElement.scrollWidth") <= width, width
+        boxes = page.locator(".feeds-container .note-item").evaluate_all(
+            "els => els.map(el => el.getBoundingClientRect().toJSON())")
+        assert sum(b["top"] == boxes[0]["top"] for b in boxes) == columns, boxes
+        assert all(0 <= b["left"] < b["right"] <= width for b in boxes), boxes
+        assert all(b["bottom"] <= boxes[i+columns]["top"] for i, b in enumerate(boxes[:-columns]))
+        assert page.locator(".cover").first.bounding_box()["height"] > 100, "Collapsed cover"
+        assert page.locator("#modal").is_hidden()
+    page.evaluate("appendNotes(4)")
+    page.wait_for_timeout(200)
+    assert page.locator(".note-item").count() == 16
+    assert page.evaluate("inFavCount") == 1, "Repeated WebView notifications while browsing"
+    page.set_viewport_size({"width": 320, "height": 640})
+    page.locator(".note-item .cover").nth(8).tap()
+    assert page.locator("#modal").is_visible()
+    assert "xsec_token=TOK123" in page.url
+    assert page.evaluate("scrollY") > 0
+    for width, height in [(320,640), (844,390), (390,844)]:
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("w => innerWidth === w", arg=width)
+        # A responsive grid legitimately changes height and anchor after
+        # rotation. The foreground scroll must leave that new position alone.
+        list_y = page.evaluate("scrollY")
+        assert page.locator("#noteContainer").evaluate("el=>el.scrollWidth<=el.clientWidth")
+        close = page.locator("#modal-close").bounding_box()
+        assert close["width"] >= 44 and close["height"] >= 44
+        assert 0 <= close["x"] <= width-close["width"] and close["y"] >= 0
+        media = page.locator(".media-container img").bounding_box()
+        body = page.locator(".interaction-container").bounding_box()
+        assert 100 < media["height"] <= height
+        assert media["x"] >= 0 and media["x"] + media["width"] <= width
+        if width < height:
+            assert body["y"] >= media["y"] + media["height"] - 1
+            assert body["width"] == width
+        else:
+            assert body["x"] >= media["x"] + media["width"] - 1
+            assert body["x"] + body["width"] <= width
+        assert page.locator(".comment-item").evaluate("el=>el.scrollWidth<=el.clientWidth")
+        assert page.locator("#expand-replies").bounding_box()["height"] >= 44
+        page.evaluate("window.__expandedReplies=false")
+        page.locator("#expand-replies").tap()
+        assert page.evaluate("window.__expandedReplies"), "Comment replies are unreachable"
+        assert page.evaluate("scrollY") == list_y, "Modal unexpectedly scrolled the feed"
+        page.evaluate("""() => {
+            document.querySelector('#noteContainer').scrollTop = 0
+            document.querySelector('.interaction-container').scrollTop = 0
+        }""")
+    page.evaluate("""() => {
+        const video = document.createElement('video')
+        video.controls = true
+        video.width = 1280
+        video.height = 720
+        document.querySelector('.media-container').replaceChildren(video)
+    }""")
+    video = page.locator("video[controls]").bounding_box()
+    assert 0 < video["width"] <= 390 and 0 < video["height"] <= 844
+    page.locator("#modal-close").tap()
+    assert page.locator("#modal").is_hidden()
+    assert page.evaluate("scrollY") == list_y
+    assert page.locator(".note-item .cover").nth(8).evaluate(
+        "el=>el.getBoundingClientRect().top<innerHeight&&el.getBoundingClientRect().bottom>0")
+    # The SPA can replace a desktop feed with a working native waterfall.
+    # Preserve its positioning (including virtual offsets) while it fits.
+    page.evaluate("""() => {
+        const old = document.querySelector('.feeds-container')
+        const feed = document.createElement('div')
+        feed.className = 'feeds-container'
+        for(const x of [0,195]){
+            const note = document.createElement('section')
+            note.className = 'note-item'
+            note.style.cssText = 'width:184px;height:200px;transform:translate('+x+'px,600px)'
+            note.textContent = '移动端原生瀑布流'
+            feed.appendChild(note)
+        }
+        old.replaceWith(feed)
+    }""")
+    page.wait_for_timeout(250)
+    card = page.locator(".note-item").last
+    assert card.evaluate("el=>getComputedStyle(el).position==='absolute'")
+    assert card.bounding_box()["x"] == 195
+    # When the viewport shrinks further the native layout would be clipped.
+    page.set_viewport_size({"width": 320, "height": 640})
+    page.wait_for_function("document.documentElement.scrollWidth<=320")
+    assert card.bounding_box()["x"] + card.bounding_box()["width"] <= 320
+    # A board can arrive after hydration independently of the notes.
+    page.evaluate("""() => {
+        const board = document.createElement('div')
+        board.className = 'feeds-container'
+        board.innerHTML = '<a class="board-item" href="/board/abc123">假期旅行</a>'.repeat(4)
+        document.querySelector('.feeds-container').replaceWith(board)
+    }""")
+    page.wait_for_function("""() => {
+        const boards = document.querySelectorAll('.board-item')
+        return boards[1].getBoundingClientRect().left >= boards[0].getBoundingClientRect().right
+    }""")
+    boards = page.locator(".board-item")
+    assert boards.first.bounding_box()["height"] >= 44
+    assert boards.last.bounding_box()["y"] > boards.first.bounding_box()["y"]
+    # Deactivation removes all focus rules, preserving the original page.
+    page.evaluate("window.__leafXhsApply({unlocked:true})")
+    assert page.locator("#leaf-xhs-focus-style").count() == 0
+    assert page.locator(".header-dual").is_visible()
+    assert not errors, errors
+    page.close()
+    print("PASS Xiaohongshu mobile 320/390/640/844: adaptive grid, native waterfall, boards, touch, rotation, media, replies, feed position, deactivation")
+
+
 def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ["CHROMIUM"], args=["--no-sandbox"])
@@ -207,6 +401,7 @@ def main():
 
         assert not errors, errors
         print("PASS Xiaohongshu focus mode: UID detect, chrome hide, comments kept, guess-search hidden, SPA/click/Back guards, login intact")
+        mobile_layout(browser)
         browser.close()
 
 

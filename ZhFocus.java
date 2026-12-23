@@ -17,7 +17,7 @@ final class ZhFocus {
     static final String LOGIN_URL="https://www.zhihu.com/signin?next=%2Fcollections%2Fmine";
     final Main a;
     WebView view;
-    TextView titleView,rawBtn,modeBtn;
+    TextView titleView,rawBtn;
     boolean rawMode;
     boolean wasLoginPage;
     long lastToast;
@@ -105,28 +105,25 @@ final class ZhFocus {
         v.addJavascriptInterface(new Bridge(),"LeafZh");
 
         LinearLayout top=a.stack(true);
-        top.addView(a.button("back","返回书架",()->{if(!a.saving)a.home();}));
-        titleView=a.focusTitle(top,"知乎原网页",()->{
+        top.addView(a.portalBack());
+        titleView=a.focusTitle(top,"知乎收藏",()->{
             if(a.saving)return;
             if(rawMode)toggleRawMode(false);
             else v.loadUrl(MINE_URL);
         });
         rawBtn=a.action("原网页",()->{if(!a.saving)toggleRawMode(!rawMode);});
-        a.pad(rawBtn,4,8);rawBtn.setTextSize(13);rawBtn.setMinHeight(a.dp(40));
-        top.addView(rawBtn);
-        modeBtn=a.action("选项",this::showMenu);
-        a.pad(modeBtn,4,8);modeBtn.setTextSize(13);modeBtn.setMinHeight(a.dp(40));
-        top.addView(modeBtn);
+        a.portalAction(top,rawBtn);
         a.save=a.action("保存",()->{
             if(a.saving){a.cancel=true;return;}
             a.sourceURL=v.getUrl()==null?"":v.getUrl();
             a.extract(v);
         });
-        a.pad(a.save,6,8);a.save.setTextSize(13);a.save.setMinHeight(a.dp(40));
-        top.addView(a.save);
+        a.save.setOnLongClickListener(b->{a.extractionMenu(v);return true;});
+        a.portalAction(top,a.save);
+        a.portalMenu(top,this::showMenu);
         a.screen.addView(top);
         ProgressBar progress=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
-        a.screen.addView(progress,Main.MATCH,a.dp(3));
+        a.screen.addView(progress,Main.MATCH,a.dp(2));
         a.stretch(a.screen,v);
 
         v.setWebChromeClient(new WebChromeClient(){
@@ -206,7 +203,7 @@ final class ZhFocus {
                 applyGuard();
             }
             @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e){
-                if(r.isForMainFrame()&&w==view)a.note("知乎页面加载失败，请检查网络");
+                if(r.isForMainFrame()&&w==view)a.portalError(w,"知乎");
             }
         });
 
@@ -243,17 +240,17 @@ final class ZhFocus {
         if(titleView==null)return;
         if(rawMode)titleView.setText("知乎 · 原网页");
         else if(needLogin)titleView.setText("知乎 · 请先登录");
-        else titleView.setText("知乎原网页");
+        else titleView.setText("知乎收藏");
     }
 
     void showMenu(){
         String[] opts={
-            rawMode?"恢复专注收藏模式":"当前显示原网页（关闭重排与拦截）",
+            rawMode?"恢复专注收藏模式":"显示原网页",
             "回到我的收藏",
             "刷新当前页",
             "打开知乎登录页"
         };
-        a.menu("知乎原网页",opts,i->{
+        a.menu("知乎收藏",opts,i->{
             if(view==null)return;
             if(i==0){
                 toggleRawMode(!rawMode);
@@ -290,12 +287,11 @@ final class ZhFocus {
             if("true".equals(val))return;
             String cur=target.getUrl();
             if(isDetailUrl(cur)){
-                if(target.canGoBack())target.goBack();
-                else target.loadUrl(MINE_URL);
+                if(!Main.backTo(target,u->allowedUrl(u,false)&&!isAuthUrl(u)&&!isDetailUrl(u)))target.loadUrl(MINE_URL);
                 return;
             }
             if(isFolderUrl(cur)){
-                target.loadUrl(MINE_URL);
+                if(!Main.backTo(target,u->allowedUrl(u,false)&&!isAuthUrl(u)&&!isDetailUrl(u)&&!isFolderUrl(u)))target.loadUrl(MINE_URL);
                 return;
             }
             a.home();
@@ -328,7 +324,7 @@ final class ZhFocus {
 
     void close(){
         exitVideo();
-        view=null;titleView=null;rawBtn=null;modeBtn=null;
+        view=null;titleView=null;rawBtn=null;
     }
 
     final class Bridge {

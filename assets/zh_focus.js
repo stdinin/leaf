@@ -27,7 +27,7 @@ function ensureViewport(){
   if(document.head)document.head.appendChild(vp)
  }
  if(vp&&!/width\s*=\s*device-width/i.test(vp.content||'')){
-  vp.content='width=device-width, initial-scale=1.0, maximum-scale=2.0'
+  vp.content='width=device-width, initial-scale=1.0'
  }
 }
 
@@ -82,34 +82,57 @@ function buildCss(){
   '.Collections-container,.Collections-mainColumn,.CollectionsPage-mainColumn,.CollectionDetailPage,.CollectionDetailPage-mainColumn,.CollectionPage,.CollectionPage-mainColumn,.CollectionDetailPage-header,.CollectionDetailPage-list,.Question-main,.Question-mainColumn,.QuestionHeader,.QuestionHeader-content,.QuestionHeader-main,.Post-Main,.Post-NormalMain{display:block!important;width:100%!important;max-width:100vw!important;min-width:0!important;margin-left:0!important;margin-right:0!important;padding-left:0!important;padding-right:0!important;box-sizing:border-box!important}',
   '.Collections-container,.CollectionDetailPage,.Question-main{margin-top:0!important;padding-top:0!important}',
   '.Card,.CollectionsHeader,.CollectionsHeader-mainContent,.SelfCollectionItem,.CollectionDetailPageItem,.List-item,.AnswerCard,.AnswerItem,.QuestionAnswer-content,.PinItem,.ContentItem,.RichContent,.RichContent-inner{width:100%!important;max-width:100%!important;min-width:0!important;margin-left:0!important;margin-right:0!important;box-sizing:border-box!important}',
-  '.CollectionsHeader-mainContent{display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:space-between!important;height:auto!important;padding:0 12px!important;gap:8px!important}',
-  '.CollectionsHeader-tabsLink{margin:0 14px 0 0!important;padding:12px 0!important;height:auto!important;line-height:1.4!important;font-size:15px!important}',
-  '.CollectionsHeader-addFavlistButton{position:static!important;margin:0!important;font-size:13px!important}',
-  '.SelfCollectionItem{padding:12px 14px!important;height:auto!important}',
-  '.SelfCollectionItem-title{font-size:16px!important;line-height:1.4!important;word-break:break-word!important}',
-  '.SelfCollectionItem-footer,.SelfCollectionItem-innerContainer{display:flex!important;flex-wrap:wrap!important;gap:6px!important;width:100%!important;max-width:100%!important;min-width:0!important}',
-  '.CollectionDetailPage-header,.CollectionDetailPageItem,.List-item,.AnswerCard,.QuestionAnswer-content,.PinItem,.QuestionHeader-content{padding:12px 14px!important}',
-  '.QuestionHeader-title,.CollectionDetailPage-title,.ContentItem-title{font-size:18px!important;line-height:1.4!important;white-space:normal!important;word-break:break-word!important}',
+  '.CollectionsHeader,.CollectionsHeader-mainContent,.CollectionsHeader-tabs{height:auto!important;max-height:none!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important}',
+  '.CollectionsHeader-mainContent,.CollectionsHeader-tabs{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:0 12px!important}',
+  '.CollectionsHeader-mainContent{padding:4px 14px!important}',
+  '.CollectionsHeader-tabs{flex:1 1 auto!important;justify-content:space-between!important}',
+  '.CollectionsHeader-tabsLink,.CollectionsHeader-addFavlistButton{display:inline-flex!important;align-items:center!important;justify-content:center!important;min-height:44px!important;height:auto!important;line-height:1.4!important;margin:0!important;box-sizing:border-box!important}',
+  '.CollectionsHeader-tabsLink{padding:8px 0!important;font-size:15px!important}',
+  '.CollectionsHeader-addFavlistButton{position:static!important;margin-left:auto!important;padding:6px 10px!important;font-size:13px!important}',
+  '@media (max-width:359px){.CollectionsHeader-mainContent{padding:4px 10px!important}.CollectionsHeader-mainContent,.CollectionsHeader-tabs{gap:0 8px!important}.CollectionsHeader-tabsLink{font-size:14px!important}.CollectionsHeader-addFavlistButton{padding:6px 4px!important}}',
+  /* Keep one gutter for nested list items and answer cards. */
+  '.Collections-mainColumn .Card,.CollectionDetailPage-mainColumn .Card,.AnswerCard,.SelfCollectionItem,.CollectionDetailPageItem{box-shadow:none!important;border-radius:0!important;border-left:0!important;border-right:0!important}',
+  '.SelfCollectionItem,.CollectionDetailPage-header,.CollectionDetailPageItem,.List-item,.AnswerCard,.QuestionAnswer-content,.PinItem,.QuestionHeader-content{padding:12px 16px!important;height:auto!important;overflow-wrap:anywhere!important}',
+  '.SelfCollectionItem{padding-top:8px!important}',
+  '.List-item .SelfCollectionItem,.List-item .CollectionDetailPageItem,.List-item .AnswerCard,.List-item .PinItem,.CollectionDetailPageItem .List-item,.CollectionDetailPageItem .AnswerCard,.CollectionDetailPageItem .PinItem,.AnswerCard .QuestionAnswer-content{padding:0!important}',
+  '.SelfCollectionItem-title,.SelfCollectionItem-title a{font-size:17px!important;line-height:1.45!important;word-break:break-word!important}',
+  'a.SelfCollectionItem-title,.SelfCollectionItem-title a{display:block!important;min-height:44px!important;padding:10px 0!important;box-sizing:border-box!important}',
+  '.SelfCollectionItem-footer,.SelfCollectionItem-innerContainer{display:flex!important;align-items:center!important;flex-wrap:wrap!important;gap:4px 10px!important;width:100%!important;box-sizing:border-box!important}',
+  '.SelfCollectionItem-footer{font-size:13px!important;line-height:1.55!important}',
+  '.SelfCollectionItem-footer,.SelfCollectionItem-innerContainer,.SelfCollectionItem-innerContainer>*,.SelfCollectionItem-title,.SelfCollectionItem-title a,.SelfCollectionItem-description,.CollectionDetailPage-description,.QuestionHeader-title,.CollectionDetailPage-title,.ContentItem-title,.ContentItem-title a,.Post-Title{min-width:0!important;max-width:100%!important;height:auto!important;max-height:none!important;white-space:normal!important;overflow-wrap:anywhere!important}',
+  '.QuestionHeader-title,.CollectionDetailPage-title,.ContentItem-title{margin:0 0 6px!important;font-size:18px!important;line-height:1.45!important;word-break:break-word!important}',
+  '.QuestionHeader-content,.CollectionDetailPage-header{padding-bottom:6px!important}',
   '.Post-Header,.Post-RichTextContainer,.Post-Author,.Post-NormalSub{width:100%!important;max-width:100%!important;min-width:0!important;margin:0!important;padding:12px 14px!important;box-sizing:border-box!important}',
   '.Post-Title{font-size:20px!important;line-height:1.4!important;word-break:break-word!important}',
   /* Action bars & pagination */
   '.ContentItem-actions{position:static!important;width:100%!important;max-width:100%!important;min-width:0!important;height:auto!important;display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:6px 10px!important;padding:8px 0 2px!important;margin:0!important;box-sizing:border-box!important}',
-  '.ContentItem-actions .ContentItem-action{margin-left:0!important}',
-  '.Pagination{display:flex!important;flex-wrap:wrap!important;justify-content:center!important;gap:4px!important;width:100%!important;max-width:100%!important;padding:12px 8px!important;box-sizing:border-box!important}',
+  '.ContentItem-actions .ContentItem-action,.ContentItem-actions button,.RichContent .ContentItem-more{margin-left:0!important;min-height:44px!important;max-width:100%!important;box-sizing:border-box!important}',
+  '.Pagination button,.Pagination a{min-width:44px!important;min-height:44px!important;padding:4px 8px!important;margin:0!important;box-sizing:border-box!important}',
+  '.Pagination{min-width:0!important;display:flex!important;flex-wrap:wrap!important;justify-content:center!important;gap:4px!important;width:100%!important;max-width:100%!important;padding:12px 8px!important;box-sizing:border-box!important}',
   /* Rich text, images, code blocks, tables */
   '.RichText,.ztext,.Post-RichText{width:100%!important;max-width:100%!important;min-width:0!important;font-size:16px!important;line-height:1.7!important;word-break:break-word!important;overflow-wrap:anywhere!important;box-sizing:border-box!important}',
-  '.RichText img,.RichText figure,.RichText video,.ztext img,.ztext figure,.Post-RichText img{max-width:100%!important;height:auto!important;margin-left:0!important;margin-right:0!important;box-sizing:border-box!important}',
-  '.RichText pre,.RichText table,.ztext pre,.ztext table{max-width:100%!important;overflow-x:auto!important;display:block!important;box-sizing:border-box!important}',
+  '.RichText img,.RichText figure,.RichText video,.ztext img,.ztext figure,.ztext video,.Post-RichText img,.Post-RichText figure,.Post-RichText video{max-width:100%!important;height:auto!important;margin-left:0!important;margin-right:0!important;box-sizing:border-box!important}',
+  '.RichText iframe,.ztext iframe,.Post-RichText iframe,.LinkCard,.RichText .highlight,.Post-RichText .highlight{min-width:0!important;max-width:100%!important;box-sizing:border-box!important}',
+  '.RichText pre,.RichText table,.ztext pre,.ztext table,.Post-RichText pre,.Post-RichText table{min-width:0!important;max-width:100%!important;overflow-x:auto!important;display:block!important;box-sizing:border-box!important}',
   /* Comments (inline & modal) kept 100% readable & full width */
-  '.Comments-container,.CommentsV2-withPagination,.CommentListV2,.Modal-inner,.Modal-content{width:100%!important;max-width:100vw!important;min-width:0!important;box-sizing:border-box!important}',
-  '.Modal-wrapper .Modal{width:calc(100vw - 16px)!important;max-width:calc(100vw - 16px)!important;margin:0 auto!important;box-sizing:border-box!important}',
+  '.Comments-container,.CommentsV2-withPagination,.CommentListV2,.CommentItemV2,.CommentItemV2-content,.CommentRichText,.Modal-inner,.Modal-content{width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;overflow-wrap:anywhere!important}',
+  '.Comments-container,.CommentListV2,.CommentItemV2{padding-left:0!important;padding-right:0!important;border-left:0!important;border-right:0!important}',
+  '.CommentItemV2-content,.CommentRichText{height:auto!important;max-height:none!important;white-space:pre-wrap!important;line-height:1.6!important;word-break:break-word!important;width:auto!important}',
+  '.CommentItemV2-footer{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:0 8px!important}',
+  '.CommentItemV2-footer button,.CommentItemV2-replyButton{min-height:44px!important;margin-left:0!important}',
+  /* Desktop close buttons sit outside the dialog. Keep the target inside even in landscape. */
+  '.Modal-wrapper .Modal{width:calc(100vw - 16px)!important;max-width:680px!important;min-width:0!important;margin:0 auto!important;position:relative!important;box-sizing:border-box!important;max-height:calc(100vh - 16px)!important;max-height:calc(100dvh - 16px)!important}',
+  '.Modal-wrapper .Modal-inner{max-height:inherit!important;overflow-y:auto!important;overscroll-behavior:contain}',
+  '.Modal-wrapper .Modal-content{padding-left:14px!important;padding-right:14px!important}',
+  '.Modal-wrapper .Modal-title,.Modal-wrapper .CommentsV2-topbar,.Modal-wrapper .Topbar{padding-right:48px!important;box-sizing:border-box!important}',
+  '.Modal-wrapper .Modal-closeButton{position:absolute!important;right:0!important;top:0!important;z-index:2!important;min-height:44px!important;min-width:44px!important;color:inherit!important;transform:none!important}',
+  '@media (min-width:760px){.Collections-container,.CollectionDetailPage,.CollectionPage,.Question-main,.QuestionHeader-content,.Post-Main{max-width:740px!important;margin-left:auto!important;margin-right:auto!important}}',
   /* Disable escaping via author profile, topic, or search links */
   'a[href*="/people/"],a[href*="/org/"],a[href*="/topic/"],a[href*="/search"]{pointer-events:none!important}'
  ].join('\n')
 }
 
-function syncCss(){
- const active=focusActive()
+function syncCss(active){
  let style=document.getElementById(STYLE_ID)
  if(!active){
   if(style)style.remove()
@@ -124,7 +147,6 @@ function syncCss(){
 }
 
 function cleanDom(){
- ensureViewport()
  const loginNow=hasLoginOrCaptcha()
  if(loginNow){
   STATE.readySent=false
@@ -138,15 +160,21 @@ function cleanDom(){
   if(window.LeafZh&&window.LeafZh.onReady)window.LeafZh.onReady()
  }
 
- syncCss()
- if(!focusActive())return
+ const active=!STATE.unlocked&&!loginNow
+ syncCss(active)
+ if(!active)return
+ ensureViewport()
 
  // 1. Hide unnamed hashed 296px right-sidebar siblings next to *-mainColumn
  for(const cont of document.querySelectorAll('.Collections-container,.CollectionDetailPage,.CollectionPage,.Question-main')){
   const mainCol=cont.querySelector(':scope > [class*="mainColumn"]')
   if(!mainCol)continue
   for(const sib of cont.children){
-   if(sib!==mainCol&&!sib.contains(mainCol))sib.classList.add('leaf-zh-hide')
+   if(sib===mainCol)continue
+   const keep='.Comments-container,.Pagination,.Modal,.Modal-wrapper,.CollectionDetailPage-header'
+   const sidebar=sib.matches('aside,[role="complementary"],[class*="sideColumn"]')||
+     (sib.matches('[class^="css-"]')&&!sib.matches(keep)&&!sib.querySelector(keep))
+   sib.classList.toggle('leaf-zh-hide',sidebar)
   }
  }
 
@@ -179,16 +207,19 @@ function cleanDom(){
  }
 }
 
+// A route change and the DOM updates it triggers share one layout pass.
+function scheduleClean(delay){
+ if(STATE.unlocked||STATE.timer)return
+ STATE.timer=setTimeout(()=>{STATE.timer=0;cleanDom()},delay)
+}
+
 function installGuards(){
  if(STATE.installed)return
  STATE.installed=true
 
  document.addEventListener('click',e=>{
-  if(!focusActive())return
-  const el=e.target&&e.target.closest?e.target:null
-  if(!el)return
-  const a=el.closest('a[href]')
-  if(a){
+  const a=e.target&&e.target.closest&&e.target.closest('a[href]')
+  if(a&&focusActive()){
    const raw=(a.getAttribute('href')||'').trim()
    if(!raw||raw==='#'||raw.startsWith('#')||/^javascript:/i.test(raw))return
    if(!isAllowedUrl(a.href)){
@@ -224,24 +255,26 @@ function installGuards(){
     return
    }
    const res=orig.apply(this,arguments)
-   setTimeout(cleanDom,50)
+   scheduleClean(50)
    return res
   }
  }
 
- window.addEventListener('popstate',()=>setTimeout(cleanDom,60))
+ window.addEventListener('popstate',()=>scheduleClean(60))
 
- const observer=new MutationObserver(()=>{
-  if(STATE.timer)return
-  STATE.timer=setTimeout(()=>{STATE.timer=0;cleanDom()},120)
- })
+ const observer=new MutationObserver(()=>scheduleClean(120))
  observer.observe(document.documentElement,{childList:true,subtree:true})
 }
 
 window.__leafZhIsAllowed=isAllowedUrl
 window.__leafZhBack=function(){
- const close=document.querySelector('.Modal-closeButton,[aria-label="关闭"]')
- if(close&&visible(close)){close.click();return true}
+ const buttons=document.querySelectorAll('.Modal-closeButton,.Modal-wrapper [aria-label="关闭"],[role="dialog"] [aria-label="关闭"]')
+ for(let i=buttons.length-1;i>=0;i--){
+  if(visible(buttons[i])){buttons[i].click();return true}
+ }
+ // Some fullscreen image viewers are mounted directly on body.
+ const imageClose=Array.from(document.querySelectorAll('[aria-label="关闭"]')).find(visible)
+ if(imageClose){imageClose.click();return true}
  return false
 }
 window.__leafZhApply=function(cfg){

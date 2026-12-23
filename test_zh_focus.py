@@ -1,4 +1,4 @@
-"""Regression test for assets/zh_focus.js (390x844 Zhihu Collections online reflow & guard)."""
+"""Regression test for assets/zh_focus.js (phone and landscape Zhihu Collections reflow & guards)."""
 import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -77,6 +77,118 @@ SIGNIN_HTML = """<!doctype html><html><head><meta charset="utf-8"></head><body>
 </body></html>"""
 
 
+# A nested card, a long slug, a fixed-width embed, and the desktop close control
+# exercise actual content widths. Hiding overflow on <body> alone must not pass.
+WIDE_TITLE = "收藏里还没读完的文章 · " + "reading-list-" * 9
+FOLDER_HTML = f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<style>
+body {{font:16px sans-serif;margin:0}}
+.CollectionDetailPage {{display:flex;width:1032px}}
+.CollectionDetailPage-mainColumn,.CollectionDetailPage-header,.CollectionDetailPage-title,.ContentItem-title,.ContentItem-actions,.CommentItemV2,.CommentItemV2-content,.Pagination {{width:694px;min-width:694px}}
+.CollectionDetailPage-title,.ContentItem-title,.CommentItemV2-content {{white-space:nowrap;overflow:hidden;height:24px}}
+.Modal-wrapper {{position:fixed;inset:0;align-items:center;background:#0005}}
+.Modal {{position:relative;width:680px;background:white}}
+.Modal-closeButton {{position:absolute;right:-54px;top:0;width:28px;height:28px}}
+.Modal-inner {{height:650px}}
+.Modal-title {{padding:16px}}
+</style></head><body>
+<div class="CollectionDetailPage">
+  <header class="CollectionDetailPage-header"><h1 class="CollectionDetailPage-title">{WIDE_TITLE}</h1></header>
+  <div class="CollectionDetailPage-mainColumn">
+    <div class="List-item"><div class="CollectionDetailPageItem"><div class="AnswerCard">
+      <h2 class="ContentItem-title"><a href="/question/123/answer/456">{WIDE_TITLE}</a></h2>
+      <div class="RichText" id="body">
+        正文在移动屏幕采用单层留白
+        <pre id="sample-code" style="min-width:1100px">{'example.' * 40}</pre>
+        <img id="wide-photo" width="1200" height="600" alt="示例图" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='600'%3E%3Crect width='1200' height='600' fill='silver'/%3E%3C/svg%3E">
+      </div>
+      <div class="ContentItem-actions">
+        <button>赞同 1608</button><button id="open" onclick="document.querySelector('.Modal-wrapper').style.display='flex'">查看评论</button>
+        <button>添加收藏</button><button>分享</button>
+      </div>
+    </div></div></div>
+  </div>
+  <div class="Pagination">{''.join('<button>'+str(i)+'</button>' for i in range(1,10))}
+    <button id="next" onclick="this.textContent='已翻页'">下一页</button>
+  </div>
+</div>
+<button class="Modal-closeButton" hidden>隐藏的按钮</button>
+<div class="Modal-wrapper" style="display:none">
+  <div class="Modal">
+    <div class="Modal-inner">
+      <div class="Modal-title">评论</div>
+      <div class="Modal-content"><div class="CommentItemV2">
+        <div class="CommentItemV2-content">读者在帖子下的长评论 {'abcde' * 240}</div>
+        <div class="CommentItemV2-footer"><button id="reply" onclick="this.textContent='已展开'">展开回复</button></div>
+      </div></div>
+    </div>
+    <button id="close" class="Modal-closeButton" onclick="document.querySelector('.Modal-wrapper').style.display='none'">关闭</button>
+  </div>
+</div>
+</body></html>"""
+
+
+def check_mobile_layout(browser, serve, errors):
+    page = browser.new_page(viewport={"width": 320, "height": 640}, is_mobile=True, has_touch=True)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route("**/*", serve)
+
+    def check_bounds(selector, min_height=0):
+        rects = page.locator(selector).evaluate_all("""els => els.map(el => {
+            const b=el.getBoundingClientRect()
+            return [b.x,b.right,b.height,el.clientWidth,el.scrollWidth,el.className]
+        })""")
+        assert rects, selector
+        for rect in rects:
+            x, right, height, cw, sw, _ = rect
+            assert x >= -1 and right <= w + 1 and height >= min_height, (w, selector, rect)
+            assert sw <= cw + 1, (w, selector, rect)
+
+    sizes = [(320, 640), (360, 780), (412, 915), (844, 390)]
+    page.goto("https://www.zhihu.com/collections/mine")
+    page.evaluate("""title=>{
+        const a=document.getElementById("folder-1")
+        a.textContent=title
+        a.style.cssText='width:690px;white-space:nowrap;height:22px;overflow:hidden'
+    }""", WIDE_TITLE)
+    page.evaluate(JS + "\nwindow.__leafZhApply({unlocked:false});")
+    for w, h in sizes:
+        page.set_viewport_size({"width": w, "height": h})
+        page.wait_for_function("width => innerWidth === width", arg=w)
+        check_bounds("#tab-mine,#tab-follow,#btn-new,#folder-1", 44)
+        assert abs(page.locator("#tab-mine").bounding_box()["y"] - page.locator("#btn-new").bounding_box()["y"]) < 1
+        assert page.locator("#folder-1").evaluate("el=>el.scrollHeight<=el.clientHeight+1")
+    page.locator("#folder-1").tap()
+    page.wait_for_url("**/collection/969095919")
+    page.evaluate(JS + "\nwindow.__leafZhApply({unlocked:false});")
+    page.evaluate(JS + "\nwindow.__leafZhApply({unlocked:false});")
+    assert page.locator("#leaf-zh-focus-style").count() == 1
+    for w, h in sizes:
+        page.set_viewport_size({"width": w, "height": h})
+        page.wait_for_function("width => innerWidth === width", arg=w)
+        assert page.locator(".CollectionDetailPage-header").is_visible()
+        assert page.locator("#next").is_visible()
+        check_bounds(".CollectionDetailPage-title,.ContentItem-title,#body,#wide-photo")
+        check_bounds(".ContentItem-actions button,.Pagination button", 44)
+        assert page.locator("#body").bounding_box()["width"] >= min(w, 740) - 33
+        assert page.locator("#sample-code").evaluate("el=>el.scrollWidth>el.clientWidth && getComputedStyle(el).overflowX==='auto'")
+        page.locator("#open").tap()
+        check_bounds(".Modal,.CommentItemV2-content")
+        check_bounds("#close,#reply", 44)
+        assert page.locator("#close").bounding_box()["y"] >= -1
+        assert page.locator(".CommentItemV2-content").evaluate("el=>el.scrollHeight<=el.clientHeight+1")
+        page.locator("#reply").tap()
+        assert page.locator("#reply").inner_text() == "已展开"
+        if w == 320:
+            assert page.evaluate("window.__leafZhBack()") is True
+        else:
+            page.locator("#close").tap()
+        assert page.locator(".Modal-wrapper").is_hidden()
+        page.locator("#next").tap()
+        assert page.locator("#next").inner_text() == "已翻页"
+    page.close()
+
+
 def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ["CHROMIUM"], args=["--no-sandbox"])
@@ -88,6 +200,8 @@ def main():
             u = route.request.url
             if "/signin" in u:
                 route.fulfill(status=200, content_type="text/html", body=SIGNIN_HTML)
+            elif "/collection/" in u:
+                route.fulfill(status=200, content_type="text/html", body=FOLDER_HTML)
             elif "/question/" in u:
                 route.fulfill(status=200, content_type="text/html", body=ANSWER_HTML)
             elif route.request.resource_type == "document":
@@ -111,6 +225,10 @@ def main():
         assert page.locator("#tab-mine").is_visible() and page.locator("#folder-1").is_visible()
         assert page.locator("#folder-1").get_attribute("target") is None
         assert ["ready"] in page.evaluate("window.__events")
+
+        # A hashed wrapper can receive a pagination row after the initial render.
+        page.evaluate("""document.getElementById('hashed-sidebar').innerHTML='<div class="Pagination"><button>下一页</button></div>'""")
+        page.wait_for_selector("#hashed-sidebar .Pagination button", state="visible")
 
         # 2. URL allowlist checks
         checks = page.evaluate("""() => ({
@@ -169,8 +287,9 @@ def main():
         assert page.evaluate("!document.getElementById('leaf-zh-focus-style')")
         assert ["login"] in page.evaluate("window.__events")
 
+        check_mobile_layout(browser, serve, errors)
         assert not errors, errors
-        print("PASS Zhihu online Collections focus mode: 390px mine & answer reflow (0 overflow), hashed sidebar & more-answers hidden, comments kept, SPA/window.open/Back/login guards")
+        print("PASS Zhihu online Collections focus mode: 320/360/390/412/844px folder, answer, touch, pagination, dialog reflow (0 overflow), hashed sidebar & more-answers hidden, comments kept, SPA/window.open/Back/login guards")
         browser.close()
 
 

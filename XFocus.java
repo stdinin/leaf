@@ -18,7 +18,7 @@ final class XFocus {
     static final String LOGIN_URL="https://x.com/i/jf/onboarding/web?redirect_after_login=%2Fi%2Fhistory%2Flikes&mode=login";
     final Main a;
     WebView view;
-    TextView titleView,rawBtn,modeBtn;
+    TextView titleView,rawBtn;
     boolean rawMode;
     boolean wasLoginPage;
     long lastToast;
@@ -96,28 +96,25 @@ final class XFocus {
         v.addJavascriptInterface(new Bridge(),"LeafX");
 
         LinearLayout top=a.stack(true);
-        top.addView(a.button("back","返回书架",()->{if(!a.saving)a.home();}));
-        titleView=a.focusTitle(top,"推特点赞",()->{
+        top.addView(a.portalBack());
+        titleView=a.focusTitle(top,"X 喜欢与书签",()->{
             if(a.saving)return;
             if(rawMode)toggleRawMode(false);
             else v.loadUrl(LIKES_URL);
         });
         rawBtn=a.action("原网页",()->{if(!a.saving)toggleRawMode(!rawMode);});
-        a.pad(rawBtn,4,8);rawBtn.setTextSize(13);rawBtn.setMinHeight(a.dp(40));
-        top.addView(rawBtn);
-        modeBtn=a.action("选项",this::showMenu);
-        a.pad(modeBtn,4,8);modeBtn.setTextSize(13);modeBtn.setMinHeight(a.dp(40));
-        top.addView(modeBtn);
+        a.portalAction(top,rawBtn);
         a.save=a.action("保存",()->{
             if(a.saving){a.cancel=true;return;}
             a.sourceURL=v.getUrl()==null?"":v.getUrl();
             a.extract(v);
         });
-        a.pad(a.save,6,8);a.save.setTextSize(13);a.save.setMinHeight(a.dp(40));
-        top.addView(a.save);
+        a.save.setOnLongClickListener(b->{a.extractionMenu(v);return true;});
+        a.portalAction(top,a.save);
+        a.portalMenu(top,this::showMenu);
         a.screen.addView(top);
         ProgressBar progress=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
-        a.screen.addView(progress,Main.MATCH,a.dp(3));
+        a.screen.addView(progress,Main.MATCH,a.dp(2));
         a.stretch(a.screen,v);
 
         v.setWebChromeClient(new WebChromeClient(){
@@ -155,10 +152,10 @@ final class XFocus {
                     if(wasLoginPage&&(target.equals("https://x.com/home")||target.equals("https://x.com/"))){
                         wasLoginPage=false;
                         w.loadUrl(LIKES_URL);
-                        a.note("已登录，正在进入推特点赞");
+                        a.note("已登录，正在进入X 喜欢与书签");
                         return true;
                     }
-                    toastBlocked("专注模式：仅限浏览推特点赞与书签");
+                    toastBlocked("专注模式：仅限浏览X 喜欢与书签与书签");
                     return true;
                 }
                 return false;
@@ -176,9 +173,9 @@ final class XFocus {
                 if(!allowedUrl(u,false)){
                     if(wasLoginPage){
                         wasLoginPage=false;
-                        a.note("已登录，正在进入推特点赞");
+                        a.note("已登录，正在进入X 喜欢与书签");
                     }else{
-                        toastBlocked("专注模式：已返回推特点赞");
+                        toastBlocked("专注模式：已返回X 喜欢与书签");
                     }
                     w.stopLoading();
                     w.loadUrl(LIKES_URL);
@@ -197,7 +194,7 @@ final class XFocus {
                 applyGuard();
             }
             @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e){
-                if(r.isForMainFrame()&&w==view)a.note("X 页面加载失败，请检查网络或代理");
+                if(r.isForMainFrame()&&w==view)a.portalError(w,"X");
             }
         });
 
@@ -234,18 +231,18 @@ final class XFocus {
         if(titleView==null)return;
         if(rawMode)titleView.setText("推特 · 原网页");
         else if(needLogin)titleView.setText("推特 · 请先登录");
-        else titleView.setText("推特点赞");
+        else titleView.setText("X 喜欢与书签");
     }
 
     void showMenu(){
         String[] opts={
-            rawMode?"恢复专注模式":"当前显示原网页（关闭净化与拦截）",
-            "回到推特点赞",
+            rawMode?"恢复专注模式":"显示原网页",
+            "回到X 喜欢与书签",
             "切换到推特书签",
             "刷新当前页",
             "打开 X 登录页"
         };
-        a.menu("推特点赞",opts,i->{
+        a.menu("X 喜欢与书签",opts,i->{
             if(view==null)return;
             if(i==0){
                 toggleRawMode(!rawMode);
@@ -285,8 +282,7 @@ final class XFocus {
             if("true".equals(val))return;
             String cur=target.getUrl();
             if(isDetailUrl(cur)){
-                if(target.canGoBack())target.goBack();
-                else target.loadUrl(LIKES_URL);
+                if(!Main.backTo(target,u->allowedUrl(u,false)&&!isAuthUrl(u)&&!isDetailUrl(u)))target.loadUrl(LIKES_URL);
                 return;
             }
             a.home();
@@ -319,7 +315,7 @@ final class XFocus {
 
     void close(){
         exitVideo();
-        view=null;titleView=null;rawBtn=null;modeBtn=null;
+        view=null;titleView=null;rawBtn=null;
     }
 
     final class Bridge {

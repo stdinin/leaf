@@ -54,7 +54,7 @@ section{box-sizing:border-box;max-height:75vh;max-width:640px;margin:auto;font-f
 header{position:sticky;top:0;background:var(--bg)}
 section textarea{box-sizing:border-box;background:#8881;color:inherit;width:100%;font:inherit;padding:10px;border:1px solid #9995;border-radius:10px;margin:8px 0}
 section small{display:block;opacity:.72;margin-top:5px}
-section blockquote{border-left:3px solid #b7b7b7;padding-left:12px;margin:10px 0;max-height:19vh;overflow:auto}
+section blockquote{background:#8881;padding:8px 12px;margin:10px 0;max-height:19vh;overflow:auto}
 div button{font-family:system-ui}
 div button:last-child{color:inherit}
 div button:first-child{white-space:pre-line}
@@ -471,7 +471,7 @@ function renderList(ids){
  ids.sort((a,b)=>(positions[a]?positions[a].start:Infinity)-(positions[b]?positions[b].start:Infinity))
  for(const i of ids){
    const n=notes[i],row=make(list,'div')
-   const b=button(row,n.text,()=>jumpNote(i));b.style.borderLeft='3px solid '+color(n)
+   const b=button(row,n.text,()=>jumpNote(i));const dot=make(row,'i','');dot.style.cssText='width:9px;height:9px;flex:0 0 9px;border-radius:50%;margin-right:8px;background:'+color(n);b.prepend(dot);dot.style.display='inline-block'
    if(n.memo)make(b,'small',n.memo)
    if(n.manduCreated)make(b,'small',n.manduCreated)
    if(!positions[i])make(b,'small',excerpts?'正文保存后自动定位':'位置待确认 · 点此重新定位')

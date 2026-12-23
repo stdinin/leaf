@@ -8,12 +8,12 @@ jar="$SDK/platforms/android-35/android.jar"
 old_cert=6f5b5783e4fd6e98bcc60020e2a3690efeb48b5ed571c22364ce92bd5f788bcd
 
 case "$mode" in
-  unsigned|preview|qa) ;;
+  unsigned|preview|preview-unsigned|qa) ;;
   release)
     : "${LEAF_KEYSTORE:?Set LEAF_KEYSTORE to the original signing keystore}"
     test -f "$LEAF_KEYSTORE"
     ;;
-  *) echo "Usage: bash build.sh [unsigned|release|preview|qa]" >&2; exit 2 ;;
+  *) echo "Usage: bash build.sh [unsigned|release|preview|preview-unsigned|qa]" >&2; exit 2 ;;
 esac
 
 mkdir -p out
@@ -21,7 +21,7 @@ build_dir=$(mktemp -d out/build.XXXXXX)
 trap 'rm -rf "$build_dir"' EXIT
 mkdir "$build_dir/classes"
 manifest=AndroidManifest.xml
-if [[ "$mode" == preview ]]; then
+if [[ "$mode" == preview || "$mode" == preview-unsigned ]]; then
     manifest="$build_dir/AndroidManifest.xml"
     sed -e 's/package="studio.leaf.reader"/package="studio.leaf.reader.preview"/' \
         -e 's/android:name=".Main"/android:name="studio.leaf.reader.Main"/' \
@@ -37,6 +37,11 @@ d8 --lib "$jar" --min-api 26 --output "$build_dir" "$build_dir"/classes/studio/l
 (cd "$build_dir" && zip -q app.apk classes.dex)
 zipalign -f 4 "$build_dir/app.apk" "$build_dir/aligned.apk"
 
+if [[ "$mode" == preview-unsigned ]]; then
+    cp "$build_dir/aligned.apk" Leaf-preview-unsigned.apk
+    echo "Leaf-preview-unsigned.apk"
+    exit 0
+fi
 if [[ "$mode" == unsigned ]]; then
     cp "$build_dir/aligned.apk" Leaf-unsigned.apk
     echo "Leaf-unsigned.apk"
@@ -70,7 +75,7 @@ if [[ "$mode" == release || ( "$mode" == preview && -n "${LEAF_KEYSTORE:-}" ) ]]
 fi
 
 umask 077
-if [[ "$mode" == preview && ! -f out/qa-signing.p12 ]]; then
+if [[ "$mode" == preview ]]; then
     echo "Specify LEAF_KEYSTORE for a preview update." >&2
     exit 1
 fi
@@ -81,10 +86,4 @@ fi
 apksigner sign --ks out/qa-signing.p12 --ks-pass pass:android \
     --out "$build_dir/preview.apk" "$build_dir/aligned.apk"
 apksigner verify "$build_dir/preview.apk"
-if [[ "$mode" == preview ]]; then
-    apksigner verify --print-certs "$build_dir/preview.apk" | grep -q '74aeb725174bce97d1fa3cf43b95aaa4300926c36553c300bef5d9b8fd915f3d'
-    cp "$build_dir/preview.apk" Leaf-preview.apk
-    echo "Leaf-preview.apk"
-else
-    cp "$build_dir/preview.apk" Leaf.apk
-fi
+cp "$build_dir/preview.apk" Leaf.apk

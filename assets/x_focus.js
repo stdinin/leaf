@@ -15,7 +15,7 @@ function ensureViewport(){
   if(document.head)document.head.appendChild(vp)
  }
  if(vp&&!/width\s*=\s*device-width/i.test(vp.content||'')){
-  vp.content='width=device-width, initial-scale=1.0, maximum-scale=2.0'
+  vp.content='width=device-width, initial-scale=1.0'
  }
 }
 
@@ -67,8 +67,7 @@ function focusActive(){
  return !STATE.unlocked&&!hasLoginOrCaptcha()
 }
 
-function syncCss(){
- const active=focusActive()
+function syncCss(active){
  let style=document.getElementById(STYLE_ID)
  if(!active){
   if(style)style.remove()
@@ -78,16 +77,46 @@ function syncCss(){
   style=document.createElement('style')
   style.id=STYLE_ID
   style.textContent=[
-   'html,body{max-width:100vw!important;overflow-x:hidden!important}',
+   'html,body,#react-root{margin:0!important;min-width:0!important;max-width:100vw!important;box-sizing:border-box!important}',
+   'html,body{overflow-x:hidden!important}',
    'nav[aria-label="主要"],nav[aria-label="Primary"],nav[aria-label="页脚"],nav[aria-label="Footer"],',
    'aside,[role="complementary"],',
    'a[href="/i/grok"],a[href="/i/premium_sign_up"],a[href="/compose/post"],a[href="/compose/tweet"],',
    'button[aria-label*="Grok" i],button[aria-label*="订阅"],button[aria-label^="Subscribe" i],',
    'button[aria-label^="关注 "],button[aria-label^="Follow "],',
-   '.leaf-x-hide{display:none!important}',
-   'main{padding-bottom:20px!important}'
+   '.leaf-x-hide,.leaf-x-recs,.leaf-x-recs~*{display:none!important}',
+   /* Only constrain ancestors of the feed. Leave virtual cell transforms and photo lightboxes alone. */
+   'main,.leaf-x-column,main article,main [role="tablist"],main [data-testid="primaryColumn"]{min-width:0!important;max-width:100%!important;box-sizing:border-box!important}',
+   'main{width:100%!important;margin:0!important;padding:0 0 16px!important;padding-bottom:calc(16px + env(safe-area-inset-bottom))!important}',
+   'main [data-testid="primaryColumn"],main article,.leaf-x-column{border-left-width:0!important;border-right-width:0!important}',
+   'main [data-testid="primaryColumn"]{width:100%!important;margin:0 auto!important}',
+   'main header [role="tablist"]{display:flex!important;align-items:center!important;justify-content:space-evenly!important;width:100%!important}',
+   'main header [role="tablist"]>*{flex:1 1 0!important;min-width:0!important;text-align:center!important}',
+   'main header [role="tab"]{min-width:0!important;max-width:100%!important;display:flex!important;align-items:center!important;justify-content:center!important;min-height:46px!important;box-sizing:border-box!important}',
+   'main article{overflow-wrap:anywhere!important;word-break:break-word!important}',
+   'main article [lang],main article [dir="auto"],main article [role="group"]{min-width:0!important;max-width:100%!important;box-sizing:border-box!important}',
+   'main article div[lang]{font-size:max(16px,1rem)!important;line-height:1.55!important;overflow-wrap:anywhere!important;word-break:break-word!important;white-space:pre-wrap!important}',
+   'main article [lang] a{white-space:normal!important;overflow-wrap:anywhere!important}',
+   'main article img,main article video,main article iframe,main article figure{max-width:100%!important;box-sizing:border-box!important}',
+   'main article img[width][height]{height:auto!important}',
+   'main article pre,main article table{display:block!important;min-width:0!important;max-width:100%!important;overflow-x:auto!important;box-sizing:border-box!important}',
+   'main article [role="group"][aria-label]{flex-wrap:wrap!important;height:auto!important}',
+   'main article [role="group"][aria-label] button,main article [role="group"][aria-label] a,[role="dialog"] button[aria-label="关闭"],[role="dialog"] button[aria-label="Close"]{min-height:44px!important;min-width:44px!important;box-sizing:border-box!important}',
+   '@media (min-width:620px){main>.leaf-x-column{margin-left:auto!important;margin-right:auto!important}}',
+   '@media (min-width:760px){main [data-testid="primaryColumn"]{max-width:700px!important}}'
   ].join('\n')
   ;(document.head||document.documentElement).appendChild(style)
+ }
+}
+
+// Desktop X serves different wrapper names across versions. Mark the column path
+// instead of constraining every div (which would break video and avatar geometry).
+function fitColumns(){
+ for(const anchor of document.querySelectorAll('main article,main [role="tablist"]')){
+  for(let node=anchor.parentElement;node&&node!==document.body;node=node.parentElement){
+   if(node.classList.contains('leaf-x-column'))break
+   node.classList.add('leaf-x-column')
+  }
  }
 }
 
@@ -108,7 +137,6 @@ function hideFixedAncestor(el){
 }
 
 function cleanDom(){
- ensureViewport()
  const loginNow=hasLoginOrCaptcha()
  if(loginNow){
   STATE.readySent=false
@@ -122,19 +150,24 @@ function cleanDom(){
   if(window.LeafX&&window.LeafX.onReady)window.LeafX.onReady()
  }
 
- syncCss()
- if(!focusActive())return
+ const active=!STATE.unlocked&&!loginNow
+ syncCss(active)
+ if(!active)return
+ ensureViewport()
+ fitColumns()
 
  // 1. Hide floating bottom pill nav wrapper around Primary nav
  for(const nav of document.querySelectorAll('nav[aria-label="主要"],nav[aria-label="Primary"]')){
-  hideFixedAncestor(nav)
+  const rail=nav.closest('header[role="banner"]')
+  if(rail&&!rail.closest('main')&&!rail.contains(document.querySelector('main')))rail.classList.add('leaf-x-hide')
+  else hideFixedAncestor(nav)
  }
 
  // 2. Hide bottom-right floating Grok/Chat/Compose FAB buttons (never touch top-left close/back buttons)
- for(const el of document.querySelectorAll('button,a')){
-  if(el.classList.contains('leaf-x-hide'))continue
+ for(const el of document.querySelectorAll('button,a[aria-label]')){
+  if(el.classList.contains('leaf-x-hide')||el.closest('article,[role="dialog"],[role="tablist"]'))continue
   const aria=(el.getAttribute('aria-label')||'').trim()
-  if(/Grok|聊天|发帖|Post|Compose|Messages|Chat/i.test(aria)&&!el.closest('article')){
+  if(/Grok|聊天|发帖|Post|Compose|Messages|Chat/i.test(aria)){
    if(!hideFixedAncestor(el)){
     const r=el.getBoundingClientRect()
     if(r.width>0&&r.width<90&&r.height>0&&r.height<90&&r.top>window.innerHeight-200)el.classList.add('leaf-x-hide')
@@ -162,29 +195,29 @@ function cleanDom(){
   }
  }
 
- // 4. On tweet detail page, hide "发现更多 / Discover more / 相关用户 / 推荐关注" blocks and anything after them
+ // 4. A recycled timeline row may change from a recommendation to a reply.
+ // Mark only the heading row and let CSS cover subsequent siblings, including newly loaded ones.
+ const recommendations=new Set()
  if(/\/status\/[0-9]+/.test(p)){
-  const headings=document.querySelectorAll('main h2,main [role="heading"],main span')
-  for(const h of headings){
-   const t=(h.textContent||'').trim()
-   if(!/^(发现更多|Discover more|更多帖子|More posts|相关用户|Relevant people|推荐关注|Who to follow)$/.test(t))continue
-   // Find the timeline cell ancestor inside the vertical feed list
-   let cell=h
-   while(cell&&cell.parentElement&&cell.parentElement.tagName!=='MAIN'){
-    if(cell.parentElement.children.length>=3&&cell.getBoundingClientRect().width>=window.innerWidth*0.75){
-     // Hide this recommendation heading cell and all following sibling cells (recommended tweets)
-     let sib=cell
-     let count=0
-     while(sib&&count<40){
-      sib.classList.add('leaf-x-hide')
-      sib=sib.nextElementSibling
-      count++
-     }
+  for(const h of document.querySelectorAll('main h2,main [role="heading"],main span')){
+   if(h.tagName==='SPAN'&&h.childElementCount)continue
+   if(!/^(发现更多|Discover more|更多帖子|More posts|相关用户|Relevant people|推荐关注|Who to follow)$/.test((h.textContent||'').trim()))continue
+   if(h.closest('article,[lang],[role="dialog"]'))continue
+   for(let cell=h;cell&&cell.parentElement;cell=cell.parentElement){
+    const parent=cell.parentElement
+    if(parent.children.length>=3&&!cell.querySelector('article')&&Array.from(parent.children).some(row=>row!==cell&&(row.matches('article')||row.querySelector('article')))){
+     recommendations.add(cell)
      break
     }
-    cell=cell.parentElement
+    if(parent.tagName==='MAIN')break
    }
   }
+ }
+ for(const row of document.querySelectorAll('.leaf-x-recs')){
+  if(!recommendations.has(row))row.classList.remove('leaf-x-recs')
+ }
+ for(const row of recommendations){
+  if(!row.classList.contains('leaf-x-recs'))row.classList.add('leaf-x-recs')
  }
 
  // 5. Hide promoted / ad tweets
@@ -216,17 +249,20 @@ function cleanDom(){
  }
 }
 
+// A route change and the DOM updates it triggers share one layout pass.
+function scheduleClean(delay){
+ if(STATE.unlocked||STATE.timer)return
+ STATE.timer=setTimeout(()=>{STATE.timer=0;cleanDom()},delay)
+}
+
 function installGuards(){
  if(STATE.installed)return
  STATE.installed=true
 
  // Capture clicks on disallowed links (profiles, hashtags, search, explore, home, external ads)
  document.addEventListener('click',e=>{
-  if(!focusActive())return
-  const el=e.target&&e.target.closest?e.target:null
-  if(!el)return
-  const a=el.closest('a[href]')
-  if(a){
+  const a=e.target&&e.target.closest&&e.target.closest('a[href]')
+  if(a&&focusActive()){
    const raw=(a.getAttribute('href')||'').trim()
    if(!raw||raw==='#'||raw.startsWith('#')||/^javascript:/i.test(raw))return
    if(!isAllowedUrl(a.href)){
@@ -264,25 +300,24 @@ function installGuards(){
     return
    }
    const res=orig.apply(this,arguments)
-   setTimeout(cleanDom,50)
+   scheduleClean(50)
    return res
   }
  }
 
- window.addEventListener('popstate',()=>setTimeout(cleanDom,60))
+ window.addEventListener('popstate',()=>scheduleClean(60))
 
- const observer=new MutationObserver(()=>{
-  if(STATE.timer)return
-  STATE.timer=setTimeout(()=>{STATE.timer=0;cleanDom()},120)
- })
+ const observer=new MutationObserver(()=>scheduleClean(120))
  observer.observe(document.documentElement,{childList:true,subtree:true})
 }
 
 window.__leafXIsAllowed=isAllowedUrl
 window.__leafXBack=function(){
  // Close media/image lightbox modal first if open
- const close=document.querySelector('[role="dialog"] button[aria-label="关闭"],[role="dialog"] button[aria-label="Close"]')
- if(close&&visible(close)){close.click();return true}
+ const buttons=document.querySelectorAll('[role="dialog"] button[aria-label="关闭"],[role="dialog"] button[aria-label="Close"]')
+ for(let i=buttons.length-1;i>=0;i--){
+  if(visible(buttons[i])){buttons[i].click();return true}
+ }
  if(/\/status\/[0-9]+\/(?:photo|video)\/[0-9]+/.test(location.pathname)){
   history.back();return true
  }

@@ -1,122 +1,131 @@
 package studio.leaf.reader;
 
+import android.app.AlertDialog;
 import android.content.res.ColorStateList;
-import android.graphics.*;
+import android.graphics.Color;
 import android.graphics.drawable.RippleDrawable;
-import android.text.TextUtils;
 import android.view.*;
 import android.widget.*;
+import java.util.*;
 
-/** Dedicated "收藏" tab hosting all online focus-mode collection portals and account/sync shortcuts. */
+/** The preference holds stable identifiers only. Hiding a site never deletes its data. */
 final class FocusHub {
-    private static final class Portal {
-        final String badge, title, desc;
-        final int lightBg, darkBg;
-        final Runnable action;
-        Portal(String badge, String title, String desc, int lightBg, int darkBg, Runnable action) {
-            this.badge = badge; this.title = title; this.desc = desc;
-            this.lightBg = lightBg; this.darkBg = darkBg; this.action = action;
+    static final String ORDER="hubOrder1", HIDDEN="hubHidden1";
+    static final String[] IDS={"zh","xhs","bili","x","dy"};
+    static final String[] TITLES={"知乎","小红书","哔哩哔哩","X","抖音"};
+    static final String[] DEST={"我的收藏夹","收藏笔记","稍后再看","喜欢与书签","收藏夹"};
+    private static final int[] COLORS={0xff1266bd,0xffce2742,0xff187b9c,0xff383838,0xff33363a};
+    private static final int[] NIGHT={0xff7db9ff,0xffff8e9d,0xff73ccea,0xffeeeeee,0xffeeeeee};
+
+    static ArrayList<Integer> order(String value) {
+        LinkedHashSet<Integer> result=new LinkedHashSet<>();
+        for(String id:value.split(",")){
+            int idx=Arrays.asList(IDS).indexOf(id);
+            if(idx>=0)result.add(idx);
         }
+        for(int i=0;i<IDS.length;i++)result.add(i);
+        return new ArrayList<>(result);
     }
 
-    static ScrollView build(Main app) {
-        ScrollView sc = new ScrollView(app);
-        sc.setBackgroundColor(app.PAPER);
-        sc.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-
-        LinearLayout col = app.stack(false);
-        col.setPadding(app.dp(18), app.dp(16), app.dp(18), app.dp(28));
-
-        TextView head1 = app.label("在线专注收藏", 13, app.MUTED, true);
-        head1.setPadding(app.dp(4), 0, 0, app.dp(10));
-        col.addView(head1);
-
-        Portal[] portals = {
-            new Portal("知", "知乎原网页", "收藏夹与完整评论 · 支持一键保存", 0xff1772f6, 0xff2b7fff, app::openZhFocus),
-            new Portal("红", "小红书收藏", "仅看收藏笔记与评论 · 支持一键保存", 0xffe63946, 0xffe04854, app::openXhsFocus),
-            new Portal("B", "B站稍后再看", "双列列表与全宽评论 · 防跳转防沉迷", 0xffec6b8f, 0xffe0678a, app::openBiliFocus),
-            new Portal("X", "推特点赞", "喜欢与书签 · 保留评论 · 支持保存", 0xff1d1d1f, 0xff3b3b40, app::openXFocus),
-            new Portal("抖", "抖音收藏", "收藏夹双列网格与底部评论抽屉", 0xff232633, 0xff35394a, app::openDyFocus)
-        };
-
-        int cardBg = app.dark ? 0xff212121 : 0xfff3f3f3;
-        int ripple = app.dark ? 0x22ffffff : 0x16000000;
-
-        for (int i = 0; i < portals.length; i++) {
-            Portal p = portals[i];
-            LinearLayout card = app.stack(true);
-            card.setBackground(app.shape(cardBg, 16));
-            card.setForeground(new RippleDrawable(ColorStateList.valueOf(ripple), null, app.shape(Color.WHITE, 16)));
-            card.setPadding(app.dp(14), app.dp(13), app.dp(14), app.dp(13));
-            card.setOnClickListener(v -> p.action.run());
-
-            TextView badge = app.label(p.badge, 17, Color.WHITE, true);
-            badge.setGravity(Gravity.CENTER);
-            badge.setBackground(app.shape(app.dark ? p.darkBg : p.lightBg, 12));
-            card.addView(badge, app.dp(42), app.dp(42));
-
-            LinearLayout txt = app.stack(false);
-            txt.setPadding(app.dp(14), 0, app.dp(8), 0);
-            TextView t = app.label(p.title, 16, app.INK, true);
-            t.setSingleLine();
-            t.setEllipsize(TextUtils.TruncateAt.END);
-            TextView d = app.label(p.desc, 12, app.MUTED, false);
-            d.setSingleLine();
-            d.setEllipsize(TextUtils.TruncateAt.END);
-            d.setPadding(0, app.dp(4), 0, 0);
-            txt.addView(t);
-            txt.addView(d);
-            app.stretch(card, txt);
-
-            TextView arrow = app.label("›", 20, app.MUTED, false);
-            card.addView(arrow);
-
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Main.MATCH, Main.WRAP);
-            if (i > 0) lp.topMargin = app.dp(11);
-            col.addView(card, lp);
+    static HashSet<String> hidden(Main a) {
+        return new HashSet<>(a.prefs.getStringSet(HIDDEN,Collections.emptySet()));
+    }
+    static void edit(Main a) {
+        ArrayList<Integer> order=order(a.field(ORDER,""));
+        Set<String> hidden=hidden(a);
+        ScrollView sc=new ScrollView(a);
+        LinearLayout rows=a.stack(false);
+        sc.addView(rows,Main.MATCH,Main.WRAP);
+        class Editor {
+            void draw(){
+                rows.removeAllViews();
+                for(int index=0;index<order.size();index++){
+                    int i=order.get(index), pos=index;
+                    LinearLayout row=a.stack(true);
+                    row.setPadding(a.dp(12),0,a.dp(6),0);
+                    CheckBox box=new CheckBox(a);
+                    box.setText(TITLES[i]);box.setTextColor(a.INK);box.setTextSize(16);
+                    box.setMinHeight(a.dp(52));box.setChecked(!hidden.contains(IDS[i]));
+                    box.setOnCheckedChangeListener((b,checked)->{
+                        if(checked)hidden.remove(IDS[i]);else hidden.add(IDS[i]);
+                    });
+                    a.stretch(row,box);
+                    for(int delta:new int[]{-1,1}){
+                        int dst=pos+delta;
+                        ImageView move=a.button("down",(delta<0?"上移":"下移")+TITLES[i],()->{
+                            Collections.swap(order,pos,dst);draw();
+                            ((LinearLayout)rows.getChildAt(dst)).getChildAt(0).requestFocus();
+                        });
+                        if(delta<0)move.setRotation(180);
+                        if(dst<0||dst>=order.size())move.setVisibility(View.INVISIBLE);
+                        row.addView(move,a.dp(48),a.dp(48));
+                    }
+                    rows.addView(row,Main.MATCH,Main.WRAP);
+                }
+                TextView tip=a.label("取消勾选只隐藏入口，保留登录和收藏。",13,a.MUTED,false);
+                a.pad(tip,20,12);rows.addView(tip);
+            }
         }
-
-        TextView head2 = app.label("同步与账号", 13, app.MUTED, true);
-        head2.setPadding(app.dp(4), app.dp(22), 0, app.dp(10));
-        col.addView(head2);
-
-        LinearLayout group = app.stack(false);
-        group.setBackground(app.shape(cardBg, 16));
-        group.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
-        group.setClipToOutline(true);
-
-        String zhSub = app.sync != null
-            ? (app.stateLabel.isEmpty() ? "正在同步知乎收藏…" : app.stateLabel)
-            : (app.flag("zhAuto", "") ? "自动导入已开启 · 点此查看状态或立即同步" : "将知乎收藏离线导入到「文章」书架");
-        group.addView(utilRow(app, "bookmark", "知乎离线收藏", zhSub, ripple, app::zhMenu));
-        group.addView(app.rule(), Main.MATCH, 1);
-        group.addView(utilRow(app, "globe", "网站登录与会话", "管理各平台网页登录状态与 Cookie", ripple, app::settings));
-        col.addView(group, Main.MATCH, Main.WRAP);
-
-        sc.addView(col, Main.MATCH, Main.WRAP);
+        Editor editor=new Editor();editor.draw();
+        AlertDialog dlg=a.dialogBuilder().setTitle("管理收藏入口").setView(sc)
+            .setPositiveButton("完成",(d,k)->{
+                ArrayList<String> ids=new ArrayList<>();
+                for(int i:order)ids.add(IDS[i]);
+                a.prefs.edit().putString(ORDER,String.join(",",ids)).putStringSet(HIDDEN,hidden).apply();
+                a.hubScroll=0;a.home();
+            }).setNegativeButton("取消",null).setNeutralButton("恢复默认",null).create();
+        dlg.show();
+        dlg.getButton(-3).setOnClickListener(v->{order.clear();order.addAll(order(""));hidden.clear();editor.draw();});
+    }
+    static ScrollView build(Main a){
+        ScrollView sc=new ScrollView(a);
+        sc.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        LinearLayout col=a.stack(false);
+        col.setPadding(0,0,0,a.dp(24));sc.addView(col,Main.MATCH,Main.WRAP);
+        Runnable[] actions={a::openZhFocus,a::openXhsFocus,a::openBiliFocus,a::openXFocus,a::openDyFocus};
+        Set<String> hidden=hidden(a);
+        int count=0;
+        for(int i:order(a.field(ORDER,""))){
+            if(hidden.contains(IDS[i]))continue;
+            if(count++==0)heading(a,col,"在线收藏");
+            row(a,col,TITLES[i],DEST[i],(a.dark?NIGHT:COLORS)[i],actions[i]);
+        }
+        if(count==0)row(a,col,"选择在线平台","管理入口",a.INK,()->edit(a));
+        heading(a,col,"本地与导入");
+        row(a,col,"星标文章","离线阅读",a.INK,()->a.choose(3));
+        a.hubSync=row(a,col,"知乎收藏导入",syncText(a),a.INK,a::zhMenu);
+        int n=a.links().size();
+        a.hubQueue=row(a,col,"待读链接",n==0?"添加链接":n+" 条",a.INK,()->{
+            if(a.links().isEmpty())a.input("");else a.pending();
+        });
+        row(a,col,"网站与登录","",a.INK,a::settings);
         return sc;
     }
-
-    private static View utilRow(Main app, String iconName, String title, String sub, int ripple, Runnable click) {
-        LinearLayout row = app.stack(true);
-        row.setPadding(app.dp(16), app.dp(14), app.dp(14), app.dp(14));
-        row.setForeground(new RippleDrawable(ColorStateList.valueOf(ripple), null, app.shape(Color.WHITE, 0)));
-        row.addView(app.icon(iconName, title, 20, app.INK, null));
-
-        LinearLayout txt = app.stack(false);
-        txt.setPadding(app.dp(14), 0, app.dp(8), 0);
-        TextView t = app.label(title, 15, app.INK, true);
-        t.setSingleLine();
-        TextView d = app.label(sub, 12, app.MUTED, false);
-        d.setSingleLine();
-        d.setEllipsize(TextUtils.TruncateAt.END);
-        d.setPadding(0, app.dp(3), 0, 0);
-        txt.addView(t);
-        txt.addView(d);
-        app.stretch(row, txt);
-
-        row.addView(app.label("›", 20, app.MUTED, false));
-        row.setOnClickListener(v -> click.run());
-        return row;
+    static String syncText(Main a){
+        if(a.sync!=null)return a.stateLabel.isEmpty()?"正在导入":a.stateLabel;
+        return a.flag("zhAuto","")?"自动导入已开启":"导入到文章";
+    }
+    private static void heading(Main a,LinearLayout col,String name){
+        TextView label=a.label(name,13,a.MUTED,false);
+        label.setPadding(a.dp(20),a.dp(22),a.dp(16),a.dp(5));
+        if(android.os.Build.VERSION.SDK_INT>=28)label.setAccessibilityHeading(true);
+        col.addView(label);
+    }
+    private static TextView row(Main a,LinearLayout col,String title,String detail,int ink,Runnable click){
+        LinearLayout row=a.stack(true);row.setMinimumHeight(a.dp(58));
+        row.setPadding(a.dp(20),a.dp(10),a.dp(16),a.dp(10));
+        row.setBackground(new RippleDrawable(ColorStateList.valueOf(a.dark?0x24ffffff:0x14000000),null,a.shape(Color.WHITE,0)));
+        row.setOnClickListener(v->click.run());row.setFocusable(true);
+        TextView name=a.label(title,17,ink,true);row.addView(name);
+        TextView sub=a.label(detail,14,a.MUTED,false);
+        sub.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);sub.setPadding(a.dp(8),0,a.dp(6),0);
+        sub.setMaxLines(2);sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        a.stretch(row,sub);
+        ImageView arrow=a.icon("down",null,16,a.GRAY,null);arrow.setRotation(-90);
+        row.addView(arrow);
+        col.addView(row,Main.MATCH,Main.WRAP);
+        LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(Main.MATCH,1);
+        line.setMargins(a.dp(20),0,a.dp(20),0);col.addView(a.rule(),line);
+        return sub;
     }
 }
