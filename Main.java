@@ -226,6 +226,7 @@ public class Main extends Activity {
             if(android.os.Build.VERSION.SDK_INT<30)top=Math.max(top,insets.getSystemWindowInsetTop());
             // Keep controls below actual notches without reserving a hidden status bar.
             int safeTop=android.os.Build.VERSION.SDK_INT>=28&&insets.getDisplayCutout()!=null?insets.getDisplayCutout().getSafeInsetTop():0;
+            cutoutTopPx=safeTop;
             view.setPadding(left,fullScreenMode()?(inFocusPortal()?safeTop:0):top,right,bottom);
             return insets;
         });
@@ -2645,9 +2646,10 @@ public class Main extends Activity {
             File ff=new File(fontsDir(),cf);
             if(!cf.isEmpty()&&ff.isFile())customUrl="custom-font/"+Uri.encode(cf)+"?v="+ff.lastModified();
         }
+        int safeTopDp=Math.round(cutoutTopPx/getResources().getDisplayMetrics().density);
         String opts="{\"font\":"+font+",\"customFont\":"+JSONObject.quote(customUrl)+",\"para\":"+prefs.getInt("para",11)
             +",\"letter\":"+prefs.getInt("letter",0)+",\"align\":"+prefs.getInt("align",0)
-            +",\"weight\":"+prefs.getInt("weight",400)+",\"indent\":"+flag("indent","")+"}";
+            +",\"weight\":"+prefs.getInt("weight",400)+",\"indent\":"+flag("indent","")+",\"safeTop\":"+safeTopDp+"}";
         v.evaluateJavascript("if(window.layout)layout("+night+",'"+color+"',"+prefs.getInt("size",20)+","+prefs.getInt("lh",162)+","+prefs.getInt("margin",25)+","+(font==1)+","+prefs.getInt("tabletWidth",820)+","+opts+");if(window.readerChrome)readerChrome("+readerControls+")",null);
     }
     public class NoteBridge {
@@ -3409,6 +3411,7 @@ public class Main extends Activity {
             atomic(dir,"body",html);atomic(dir,"meta",m.toString());new File(dir,"index").delete();metaCache.invalidate(id);open(dir);
         }catch(Exception e){note("编辑保存失败");}
     }
+    int cutoutTopPx=0;
     Dialog readerListDlg;
     void readerArticleDrawer(){
         if(reading==null||isDestroyed())return;
@@ -3418,19 +3421,17 @@ public class Main extends Activity {
         LinearLayout root=stack(false);
         GradientDrawable rootBg=shape(PAPER,0);float rr=dp(18);
         rootBg.setCornerRadii(new float[]{0,0,rr,rr,rr,rr,0,0});root.setBackground(rootBg);
+        root.setPadding(0,cutoutTopPx,0,0);
         root.setOnApplyWindowInsetsListener((view,insets)->{
-            int top=0;
+            int top=cutoutTopPx;
             if(android.os.Build.VERSION.SDK_INT>=28&&insets.getDisplayCutout()!=null)
                 top=Math.max(top,insets.getDisplayCutout().getSafeInsetTop());
-            if(android.os.Build.VERSION.SDK_INT>=30)
-                top=Math.max(top,insets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top);
-            else top=Math.max(top,insets.getSystemWindowInsetTop());
             view.setPadding(0,top,0,0);
             return insets;
         });
         String scopeTitle=!query.isEmpty()?"搜索结果":!tag.isEmpty()?"# "+tag:!category.isEmpty()?category:mode==0?"全部文章":filters[mode];
-        LinearLayout head=stack(true);head.setPadding(dp(18),dp(12),dp(10),dp(12));
-        TextView titleView=label(scopeTitle,17,INK,true);titleView.setSingleLine();titleView.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout head=stack(true);head.setPadding(dp(20),dp(14),dp(10),dp(12));
+        TextView titleView=label(scopeTitle,16,INK,true);titleView.setSingleLine();titleView.setEllipsize(TextUtils.TruncateAt.END);
         stretch(head,titleView);
         TextView countView=label("",12,MUTED,true);countView.setPadding(dp(8),dp(3),dp(8),dp(3));
         countView.setBackground(shape(SURFACE,10));head.addView(countView);
@@ -3458,17 +3459,24 @@ public class Main extends Activity {
         dlg.setContentView(root);
         Window w=dlg.getWindow();
         if(w!=null){
-            w.setGravity(Gravity.LEFT);
-            w.setBackgroundDrawable(shape(PAPER,0));
-            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            w.setGravity(Gravity.LEFT|Gravity.TOP);
+            w.setBackgroundDrawable(shape(Color.TRANSPARENT,0));
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
             w.setDimAmount(.32f);
+            if(android.os.Build.VERSION.SDK_INT>=28){
+                WindowManager.LayoutParams lp=w.getAttributes();
+                lp.layoutInDisplayCutoutMode=android.os.Build.VERSION.SDK_INT>=30
+                    ?WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    :WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                w.setAttributes(lp);
+            }
         }
         dlg.setCanceledOnTouchOutside(true);
         dlg.setOnDismissListener(d->{if(readerListDlg==dlg)readerListDlg=null;});
         dlg.show();
         if(w!=null){
             immersive(w);
-            w.setLayout(Math.min(dp(308),(int)(getResources().getDisplayMetrics().widthPixels*.82)),MATCH);
+            w.setLayout(Math.min(dp(380),(int)(getResources().getDisplayMetrics().widthPixels*.84)),MATCH);
         }
         root.requestApplyInsets();
 

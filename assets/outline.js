@@ -11,7 +11,7 @@ button{background:none;color:inherit;border:none;font:inherit;cursor:pointer}
 section{background:var(--paper);position:fixed;top:0;right:0;width:84vw;max-width:380px;height:100vh;z-index:2147483646;display:flex;flex-direction:column;text-align:left;border-radius:18px 0 0 18px;animation:slide .22s cubic-bezier(.2,.8,.25,1);box-shadow:0 0 0 110vw #0003,0 18px 36px #0002}
 section[hidden]{display:none}
 @keyframes slide{from{transform:translateX(100%)}to{transform:none}}
-header{display:flex;align-items:center;gap:24px;padding:18px 20px 12px;flex:0 0 auto;border-bottom:1px solid var(--tint)}
+header{display:flex;align-items:center;gap:24px;padding:calc(var(--safe-top,0px) + 14px) 20px 12px;flex:0 0 auto;border-bottom:1px solid var(--tint)}
 header button{padding:4px 0;font-size:15px;color:var(--muted);position:relative}
 header button.active{color:var(--accent);font-weight:700}
 header button.active::after{content:"";position:absolute;left:0;right:0;bottom:-4px;height:2px;border-radius:2px;background:var(--accent)}

@@ -50,6 +50,7 @@ window.layout=(night,color,size,line,margin,sans,tabletWidth,opts)=>{
  doc.style.setProperty('--align',o.align===1?'left':'justify')
  const weight=typeof o.weight==='number'?o.weight:400
  doc.style.setProperty('--weight',String(weight))
+ if(typeof o.safeTop==='number')doc.style.setProperty('--safe-top',o.safeTop+'px')
  doc.classList.toggle('leaf-indent',!!o.indent)
  move(before)
  if(was!==!!night)paint()
