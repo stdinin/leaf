@@ -3,6 +3,17 @@ const $ = id => document.getElementById(id);
 const invoke = (name, data) => window.__TAURI__.core.invoke(name, data);
 const request = (action, data = {}) => invoke("request", {action, data});
 const paths = {
+  book:"M12 6C9 4 6 4 2 4v15q6-1 10 2 4-3 10-2V4q-6 0-10 2v15",
+  grid:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+  filter:"M3 6h18M6 12h12M10 18h4",progress:"M4 4h16v16H4zM8 8v8M12 8v8",
+  settings:"M3 6h6m4 0h8M3 12h11m4 0h3M3 18h3m4 0h11M9 4h4v4H9zM14 10h4v4h-4zM6 16h4v4H6z",
+  back:"M15 5l-7 7 7 7",next:"M9 5l7 7-7 7",undo:"M3 10a9 9 0 1 1 2 8M3 4v6h6M12 7v5l3 2",
+  multi:"M3 6l2 2 4-5M12 6h9M3 16l2 2 4-5M12 16h9",
+  trash:"M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7",
+  sort:"M3 5h10M3 11h7M3 17h4M18 4v16m-4-4 4 4 4-4",
+  folder:"M2 5h8l2 3h10v12H2z",tag:"M3 3h9l10 10-9 9L3 12zM8 8h.1",
+  bookmark:"M6 3h12v18l-6-4-6 4z",dots:"M5 12h.1m6.9 0h.1m6.9 0h.1",
+  minus:"M4 12h16",square:"M4 4h16v16H4z",restore:"M4 8h12v12H4zM8 8V4h12v12h-4",
   books:"M4 4v16M8 4v16M12 6v14M16 4l4 16",
   clock:"M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2",
   sync:"M3 10a9 9 0 0 1 16-3l2 3m0-6v6h-6M21 14a9 9 0 0 1-16 3l-2-3m0 6v-6h6",
@@ -31,13 +42,13 @@ const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 const split = value => [...new Set((value || "").split(/[,，]/).map(s => s.trim()).filter(Boolean))];
 const readTitle = a => a.prefs.name || a.meta.title || "无标题";
 const indicators = new Map();
-const detail = a => [a.marks ? a.marks + " 条标注" : "", a.done ? "已读" : (a.pct || 0) + "%"].filter(Boolean).join(" · ");
-let toastTimer, active, reader, shelf = [], tabs = [], filter = "all", facet = "";
+let toastTimer, active, reader, shelf = [], trashRows = [], filter = "all", facet = "";
 let generation = 0, searchVersion = 0, side = "", debounce;
-const defaults = {font:"serif",fontSize:19,width:700,line:185};
+const defaults = {font:"serif",fontSize:19,width:700,line:185,para:110,letter:2,family:"",paper:""};
 const layout = {...defaults};
-for (const key of ["width","line","fontSize"]) layout[key] = Number(localStorage[key]) || defaults[key];
-layout.font = localStorage.font === "sans" ? "sans" : "serif";
+for (const [key,value] of Object.entries(defaults)) {
+  if (localStorage.getItem(key) != null) layout[key] = typeof value === "number" ? Number(localStorage[key]) : localStorage[key];
+}
 function notify(message, sticky = false) {
   clearTimeout(toastTimer);
   $("status").textContent = message;
@@ -59,14 +70,7 @@ function style(w = reader) {
   document.documentElement.classList.toggle("dark", dark);
   for (const b of document.querySelectorAll("[data-theme]")) b.setAttribute("aria-pressed", b.dataset.theme === mode);
   $("theme").title = "切换主题 · " + ({auto:"跟随系统",dark:"深色",light:"浅色"})[mode];
-  $("font").value = layout.font;
-  $("fontSize").value = layout.fontSize;
-  for (const key of ["width","line"]) {
-    $(key).value = layout[key];
-    $(key+"Value").value = key === "line" ? (layout.line/100).toFixed(2) : layout.width+"px";
-  }
-  w?.layout(dark, getComputedStyle(document.documentElement).getPropertyValue("--paper"), layout.fontSize,
-    layout.line, 44, layout.font === "sans", layout.width);
+  applyTypography(w);
   if (changed && side === "notes") paintSide();
 }
 function configure(patch) {
@@ -85,7 +89,7 @@ for (const [id, delta] of [["smaller",-1],["larger",1]]) {
   $(id).onclick = () => configure({fontSize:Math.max(14, Math.min(32, layout.fontSize + delta))});
 }
 $("defaults").onclick = () => configure(defaults);
-$("typeset").onclick = () => $("settings").showModal();
+$("typeset").onclick = () => openSettings("typography");
 for (const id of ["settings","palette"]) $(id).onclick = e => {
   if (e.target === $(id) && !$(id).matches(":hover")) $(id).close();
 };
@@ -94,6 +98,7 @@ function arrange() {
   const narrow = side && innerWidth < 1090;
   const hidden = localStorage.nav === "off" || narrow;
   document.body.classList.toggle("noNav", !!hidden);
+  resizeColumns();
   $("navToggle").setAttribute("aria-expanded", !hidden);
   $("collapse").setAttribute("aria-expanded", !document.body.classList.contains("focus"));
 }
@@ -116,46 +121,38 @@ $("collapse").onclick = () => {
   arrange();
 };
 function choose(key, value = "") {
+  endSelection();
   filter = key;
   facet = value;
   paint();
   $("list").scrollTop = 0;
 }
-for (const b of $("filters").children) {
+const filters = document.querySelectorAll("#navigation [data-key],#allNotes");
+for (const b of filters) {
   b.dataset.label = b.textContent;
   b.append(node("small",""));
-  b.onclick = () => choose(b.dataset.key);
+  b.onclick = b.id === "allNotes" ? run(openAnnotations) : () => choose(b.dataset.key);
 }
 function matches(a, key) {
+  if (key === "reading") return !a.done && a.pct > 0;
   if (key === "all") return true;
   if (key === "unread") return !a.done;
+  if (key === "unstarred") return !a.star;
+  if (key === "uncategorized") return !split(a.cat).length;
   if (key === "tag" || key === "cat") return split(a[key]).includes(facet);
   return !!a[key];
 }
 function navigation() {
-  for (const b of $("filters").children) {
+  for (const b of filters) {
     const key = b.dataset.key;
     b.classList.toggle("active", filter === key);
-    b.lastChild.textContent = shelf.filter(a => matches(a,key)).length;
+    const count = key === "trash" ? trashRows.length : !key ? shelf.reduce((n,a)=>n+(a.marks||0),0)
+      : shelf.filter(a => matches(a,key)).length;
+    b.lastChild.textContent = count;
+    b.lastChild.classList.toggle("longCount",count>999);
     if (filter === key) $("filterName").textContent = b.dataset.label;
   }
-  for (const [key, id] of [["cat","categories"],["tag","tags"]]) {
-    const counts = new Map();
-    for (const a of shelf) for (const value of split(a[key])) counts.set(value, (counts.get(value) || 0) + 1);
-    if (filter === key) {
-      $("filterName").textContent = facet;
-      if (!counts.has(facet)) counts.set(facet, 0);
-    }
-    const buttons = [];
-    for (const [value,count] of counts) {
-      const b = node("button","",filter === key && facet === value ? "active" : "");
-      b.title = value;
-      b.append(node("span",value),node("small",count));
-      b.onclick = () => choose(key,value);
-      buttons.push(b);
-    }
-    $(id).replaceChildren(...(buttons.length ? buttons : [node("p","暂无" + (key === "cat" ? "分类" : "标签"))]));
-  }
+  drawFacets();
 }
 function progress() {
   const pct = (active.prefs.pct || 0) + "%";
@@ -164,37 +161,27 @@ function progress() {
 }
 function paint() {
   navigation();
-  indicators.clear();
-  const shown = shelf.filter(a => matches(a,filter));
+  const shown = filter === "trash" ? trashRows : shelf.filter(a => matches(a,filter));
   $("count").textContent = shown.length;
-  const rows = document.createDocumentFragment();
-  for (const a of shown) {
-    const b = node("button", "", "item" + (a.id === active?.id ? " active" : ""));
-    b.append(node("strong", (a.star ? "★  " : "") + a.title));
-    if (a.preview) b.append(node("span", a.preview, "desc"));
-    const meta = node("span", "", "meta");
-    const indicator = node("span", detail(a));
-    indicators.set(a.id, indicator);
-    meta.append(node("span", a.source || split(a.cat)[0] || "本地文章"), indicator);
-    b.append(meta);
-    b.onclick = run(() => openArticle(a.id));
-    rows.append(b);
-  }
-  if (!shown.length) rows.append(node("p", $("search").value || filter !== "all" ? "没有匹配的文章" : "书架还是空的"));
-  $("list").replaceChildren(rows);
+  drawShelf(shown);
+  paintArticleTools();
+}
+function paintArticleTools() {
   if (!active) return;
   progress();
   for (const key of ["done","star"]) {
     $(key).setAttribute("aria-pressed", !!active.prefs[key]);
     $(key).title = key === "done" ? (active.prefs.done ? "标为待读" : "标为已读") : (active.prefs.star ? "取消收藏" : "收藏");
     $(key).setAttribute("aria-label",$(key).title);
+    $(key).querySelector("span").textContent = key === "star" ? (active.prefs.star ? "已收藏" : "收藏") : (active.prefs.done ? "已读" : "标为已读");
   }
 }
 async function refresh() {
   clearTimeout(debounce);
   const version = ++searchVersion;
-  const result = await request("list", {query:$("search").value});
-  if (version === searchVersion) { shelf = result; paint(); }
+  const query = $("search").value;
+  const [live,removed] = await Promise.all([request("list",{query}),request("list",{query,trash:true})]);
+  if (version === searchVersion) { shelf = live; trashRows = removed; paint(); }
 }
 $("search").oninput = () => {
   searchVersion++;
@@ -202,6 +189,7 @@ $("search").oninput = () => {
   debounce = setTimeout(run(refresh),160);
 };
 function resetFilters() {
+  endSelection();
   $("search").value = "";
   filter = "all";
   facet = "";
@@ -225,18 +213,23 @@ function save(item, patch) {
     if (failed.delete(id)) notify("修改已保存");
     const summary = shelf.find(a => a.id === id);
     if (summary) {
+      const wasReading = matches(summary,"reading");
       const {marks, ...other} = changes;
       Object.assign(summary, other);
+      if (wasReading !== matches(summary,"reading")) {
+        if (filter === "reading") paint();
+        else navigation();
+      }
       if (marks) summary.marks = JSON.parse(marks).filter(m => !m.deleted).length;
       if ("name" in changes) summary.title = readTitle(item);
       if ("summary" in changes) summary.preview = (changes.summary || item.meta.preview || "").slice(0,100);
     }
     if (Object.keys(changes).every(k => k === "spot" || k === "pct")) {
       if (active?.id === id) progress();
-      if (summary && indicators.has(id)) indicators.get(id).textContent = detail(summary);
+      if (summary) updateIndicator(summary);
     } else {
       paint();
-      if (item === active && "name" in changes) { reader?.updateInfo(); paintTabs(); }
+      if (item === active) { reader?.updateInfo(); $("currentTitle").textContent = readTitle(item); }
     }
   }).catch(report);
   return writes;
@@ -283,56 +276,17 @@ $("editForm").onsubmit = e => {
   })();
 };
 
-function paintTabs() {
-  const controls = [];
-  for (const tab of tabs) {
-    const current = tab.id === active?.id;
-    if (current) tab.title = readTitle(active);
-    const group = node("div","","tab" + (current ? " active" : ""));
-    const title = node("button","","tabTitle");
-    title.title = tab.title;
-    title.setAttribute("aria-current", current);
-    title.append(node("span",tab.title));
-    title.onclick = run(() => openArticle(tab.id));
-    const close = node("button","");
-    close.append($("hideSide").firstElementChild.cloneNode(true));
-    close.title = "关闭 " + tab.title;
-    close.setAttribute("aria-label", close.title);
-    close.onclick = run(() => closeTab(tab.id));
-    group.onauxclick = e => { if (e.button === 1) close.click(); };
-    group.append(title,close);
-    controls.push(group);
-  }
-  $("tabs").replaceChildren(...controls);
-  $("tabs").querySelector(".active")?.scrollIntoView({block:"nearest",inline:"nearest"});
-  localStorage.openTabs = JSON.stringify(tabs.map(t => t.id));
-}
-$("tabs").onwheel = e => { $("tabs").scrollLeft += e.deltaY; };
-async function closeTab(id) {
-  const index = tabs.findIndex(t => t.id === id);
-  if (index < 0) return;
-  if (id === active?.id) {
-    const next = tabs[index+1] || tabs[index-1];
-    if (next) {
-      await openArticle(next.id);
-      if (active?.id === id) return;
-    } else {
-      const turn = ++generation;
-      await flush();
-      if (turn !== generation) return;
-      active = reader = null;
-      $("frame").replaceChildren();
-      $("welcome").hidden = false;
-      $("actions").hidden = true;
-      setSide("");
-      immerse(false);
-      document.body.classList.remove("focus");
-      localStorage.removeItem("current");
-      paint();
-    }
-  }
-  tabs = tabs.filter(t => t.id !== id);
-  paintTabs();
+function clearReader() {
+  generation++;
+  active = reader = null;
+  $("frame").replaceChildren();
+  $("currentTitle").textContent = "";
+  $("welcome").hidden = false;
+  $("actions").hidden = true;
+  setSide("");
+  immerse(false);
+  document.body.classList.remove("focus");
+  localStorage.removeItem("current");
 }
 function setSide(key) {
   side = key;
@@ -393,9 +347,13 @@ for (const id of ["outline","notes"]) $(id).onclick = () => {
 };
 $("hideSide").onclick = () => setSide("");
 $("manage").onclick = run(() => { reader.commit(); reader.showOutline(); });
-async function openArticle(id, reload = false) {
+async function openArticle(id, reload = false, onReady) {
   const turn = ++generation;
-  if (active?.id === id && reader && !reload) { reader.focus(); return; }
+  if (active?.id === id && reader && !reload) {
+    reader.focus();
+    if (onReady) { await flush(); if (generation===turn) onReady(reader); }
+    return;
+  }
   await flush();
   if (turn !== generation) return;
   const item = await request("get",{id});
@@ -409,7 +367,9 @@ async function openArticle(id, reload = false) {
   frame.onload = run(async () => {
     const w = frame.contentWindow;
     await w.render(item, {
-      shortcut, style, save:patch => save(item, patch),
+      shortcut, style, revealTools, hideTools, gallery:openGallery,
+      readMode:$("readMode").value, smooth:$("smooth").checked,
+      save:patch => { if (item === active) return save(item,patch); },
       changed:() => { if (active === item) paintSide(); },
       image:name => invoke("image",{id,name}),
       saveImage:run(name => request("image_save",{id,name})),
@@ -418,7 +378,9 @@ async function openArticle(id, reload = false) {
     if (active !== item) return;
     reader = w;
     $("actions").hidden = false;
+    revealTools();
     paintSide();
+    onReady?.(w);
     if (!$("search").matches(":focus") && !document.querySelector("dialog[open]")) frame.focus();
   });
   active = item;
@@ -427,19 +389,31 @@ async function openArticle(id, reload = false) {
   $("entries").replaceChildren();
   $("frame").replaceChildren(frame);
   localStorage.current = id;
-  if (!tabs.some(t => t.id === id)) tabs.push({id,title:readTitle(item)});
-  paintTabs();
-  paint();
+  $("currentTitle").textContent = readTitle(item);
+  paintArticleTools();
+  updateActiveRow();
 }
 
 async function afterImport(id) {
   resetFilters();
   await refresh();
-  const index = new Map(shelf.map(a => [a.id,a]));
-  tabs = tabs.map(t => index.get(t.id)).filter(Boolean);
   const target = id || (shelf.some(a => a.id === active?.id) ? active.id : shelf[0]?.id);
   if (target) await openArticle(target,true);
-  else if (active) { tabs.push({id:active.id}); await closeTab(active.id); }
+  else if (active) clearReader();
+}
+
+async function jumpAnnotation(id,index) {
+  resetFilters();
+  await refresh();
+  setSide("");
+  await openArticle(id,false,w=>{
+    w.dismiss();
+    if (!w.jumpToNote(index)) {
+      setSide("notes");
+      notify("这条摘录在正文中没有唯一位置，可在标注列表里重新定位。");
+    }
+  });
+  revealActiveRow();
 }
 function search() {
   immerse(false);
@@ -449,26 +423,22 @@ function search() {
   $("search").select();
 }
 const commands = [
+  ["设置","Ctrl+,","preferences"],["全局标注中心","Ctrl+Shift+M","allNotes"],["命令面板","Ctrl+P","commands"],
   ["搜索文章和标注","Ctrl+K",search],["添加文章","Ctrl+N","add"],
   ["切换书架","Ctrl+B","collapse"],["切换分类与标签","Ctrl+Shift+B","navToggle"],
-  ["切换主题","","theme"],["阅读设置","","typeset"],["书架备份","","backup"],
-  ["剪藏文章","","capture"],["同步","","sync"],["导出到 Obsidian","","vault"]
+  ["切换主题","","theme"],["阅读设置","","typeset"],["数据与同步","",()=>openSettings("storage")],
+  ["剪藏文章","","capture"],["同步","","sync"]
 ];
 const reading = [
-  ["沉浸阅读","F11","immersive"],["文章目录","Ctrl+O","outline"],["文章标注","Ctrl+M","notes"],
+  ["沉浸阅读","F11",()=>immerse(!document.body.classList.contains("immersive"))],["文章目录","Ctrl+O","outline"],["文章标注","Ctrl+M","notes"],
   ["编辑文章信息","Ctrl+E","edit"],["切换收藏","Ctrl+D","star"],["切换已读状态","","done"],
   ["导出标注","","export"],["放大字号","Ctrl++","larger"],["缩小字号","Ctrl+-","smaller"],
-  ["下一标签页","Ctrl+Tab",() => cycle(1)],["上一标签页","Ctrl+Shift+Tab",() => cycle(-1)],
-  ["关闭标签页","Ctrl+W",run(() => closeTab(active.id))]
+  ["切换阅读模式","Ctrl+L","mode"],["保存进度","Ctrl+S",run(flush)]
 ];
-function cycle(delta) {
-  const index = tabs.findIndex(t => t.id === active.id);
-  run(() => openArticle(tabs[(index+delta+tabs.length)%tabs.length].id))();
-}
 function execute(action) { if (typeof action === "string") $(action).click(); else action(); }
 function results() {
   const q = $("commandQuery").value.trim().toLowerCase();
-  const options = [...commands,...(reader ? reading : []),...shelf.map(a => [a.title,"文章",run(() => openArticle(a.id))])];
+  const options = [...commands,...(reader ? reading : []),...shelf.map(a => [a.title,"文章",run(async () => { await openArticle(a.id); revealActiveRow(); })])];
   const rows = [];
   for (const [label,key,action] of options) {
     if (!(label+key).toLowerCase().includes(q)) continue;
@@ -503,24 +473,19 @@ $("commandQuery").onkeydown = e => {
   }
 };
 function shortcut(e) {
-  if (e.isComposing || e.altKey || document.querySelector("dialog[open]")) return;
+  if (e.isComposing || e.defaultPrevented || e.altKey || document.querySelector("dialog[open]")) return;
   const key = e.key.toLowerCase();
   const ctrl = e.ctrlKey || e.metaKey;
   if (key === "escape") {
+    if (selecting) { endSelection(); return; }
     if (reader?.dismiss()) return;
     if (document.body.classList.contains("immersive")) immerse(false);
     else if (side) setSide("");
     return;
   }
   if (!ctrl && key !== "f11") return;
-  let action;
-  if (key === "p") action = "commands";
-  else if (key === "f11" && reader) action = () => immerse(!document.body.classList.contains("immersive"));
-  else if (key === "s" && reader) action = run(flush);
-  else {
-    const combo = "ctrl+" + (e.shiftKey && ["b","tab"].includes(key) ? "shift+" : "") + (key === "=" ? "+" : key);
-    action = [...commands,...(reader ? reading : [])].find(c => c[1].toLowerCase() === combo)?.[2];
-  }
+  const combo = keyCombo(e);
+  const action = [...commands,...(reader ? reading : [])].find(c => c[1] && c[1] === combo)?.[2];
   if (!action) return;
   e.preventDefault();
   execute(action);
@@ -539,7 +504,7 @@ $("create").onclick = run(async () => {
 });
 $("sample").onclick = run(async () => {
   const id = await request("create",{title:"在拾页留下第一条标注",text:
-    "试着用鼠标选中这句话，选一种颜色，或点「笔记」写下想法。再次点击高亮，就可以修改或删除批注。\n\n## 让正文占满窗口\n\n按 Ctrl+B 收起书架，用右上角的 Aa 调整排版，按 F11 进入沉浸阅读。点「目录」可以直接跳到下一节。\n\n## 从手机带来你的书架\n\n在手机拾页的「备份与导出」里生成完整 ZIP，传到电脑，再点左下角的「备份」导入。\n\n### 找回一段文字\n\n按 Ctrl+K 搜索标题、正文或批注。点「有标注」可以只看做过笔记的文章。"});
+    "试着用鼠标选中这句话，选一种颜色，或点「笔记」写下想法。再次点击高亮，就可以修改或删除批注。\n\n## 让正文占满窗口\n\n按 Ctrl+B 收起书架，用右上角的 Aa 调整排版，按 F11 进入沉浸阅读。点「目录」可以直接跳到下一节。\n\n## 从手机带来你的书架\n\n在手机拾页的「备份与导出」里生成完整 ZIP，传到电脑，再到「设置 → 数据与同步 → 书架备份」导入。\n\n### 找回一段文字\n\n按 Ctrl+K 搜索标题、正文或批注。点「有标注」可以只看做过笔记的文章。"});
   await afterImport(id);
 });
 for (const type of ["file","mandu"]) $(type).onclick = () => {
@@ -562,10 +527,11 @@ $("picker").onchange = run(async e => {
     await afterImport(await request("file",{text,title:f.name.replace(/\.[^.]*$/,""),markdown:!f.name.toLowerCase().endsWith(".txt")}));
   }
 });
-$("restore").onclick = () => $("backupBox").showModal();
+$("restore").onclick = () => $("import").click();
 for (const [button,action] of [["import","import"],["saveZip","backup"]]) {
   $(button).onclick = run(async () => {
     $("backupBox").close();
+    $("settings").close();
     await flush();
     notify("正在处理书架备份…", true);
     const result = await request(action);
@@ -588,14 +554,14 @@ $("export").onclick = run(async () => {
   if (await request("markdown", {text:out.join("\n\n")})) notify("标注已导出");
 });
 window.leaf = {request,run,notify,flush,afterImport,refresh,openArticle,report};
+initDesktop();
 style();
 arrange();
 run(async () => {
   await refresh();
   if (!shelf.length || generation) return;
-  const index = new Map(shelf.map(a => [a.id,a]));
-  let ids = [];
-  try { ids = JSON.parse(localStorage.openTabs || "[]"); } catch { /* Rebuild from the current article. */ }
-  if (Array.isArray(ids)) tabs = [...new Set(ids)].map(id => index.get(id)).filter(Boolean);
-  await openArticle(index.get(localStorage.current)?.id || shelf[0].id);
+  if (!$("resume").checked) return;
+  const current = shelf.find(a => a.id === localStorage.current);
+  await openArticle(current?.id || shelf[0].id);
+  revealActiveRow();
 })();

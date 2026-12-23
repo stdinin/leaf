@@ -83,7 +83,7 @@ struct Incoming<'a> {
 // Validate even records that would be skipped as duplicates. Borrow the body
 // from SQLite so a large backup doesn't have to fit in memory.
 fn visit(remote: &Connection, mut accept: impl FnMut(Incoming<'_>) -> Result<()>) -> Result<()> {
-    let mut stmt = remote.prepare("SELECT id,meta,body,prefs FROM articles ORDER BY id")?;
+    let mut stmt = remote.prepare("SELECT id,meta,body,prefs FROM active_articles ORDER BY id")?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
         let id = row.get_ref(0)?.as_str()?;
@@ -170,6 +170,17 @@ fn has_position(p: &Value) -> bool {
     p.get("spot").is_some() || number(p, "scroll") > 0 || number(p, "pct") > 0
 }
 
+pub(crate) fn append_names(current: &str, incoming: &str) -> String {
+    let mut seen = HashSet::new();
+    [current, incoming]
+        .into_iter()
+        .flat_map(|s| s.split([',', '，']))
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && seen.insert(*s))
+        .collect::<Vec<_>>()
+        .join("，")
+}
+
 fn merge_prefs(local: &mut Value, remote: &Value) -> Result<()> {
     for k in EDITED {
         if string(local, k).is_empty() && !string(remote, k).is_empty() {
@@ -177,15 +188,9 @@ fn merge_prefs(local: &mut Value, remote: &Value) -> Result<()> {
         }
     }
     for k in ["cat", "tag"] {
-        let mut seen = HashSet::new();
-        let names: Vec<_> = [string(local, k), string(remote, k)]
-            .into_iter()
-            .flat_map(|s| s.split([',', '，']))
-            .map(str::trim)
-            .filter(|s| !s.is_empty() && seen.insert(*s))
-            .collect();
+        let names = append_names(string(local, k), string(remote, k));
         if !names.is_empty() {
-            local[k] = Value::String(names.join("，"));
+            local[k] = Value::String(names);
         }
     }
     for k in ["star", "done", "favorite"] {
@@ -474,20 +479,21 @@ pub fn merge(local: &mut Connection, remote: &Connection) -> Result<String> {
     let source = remote.unchecked_transaction()?;
     let tx = local.transaction()?;
     let mut index: HashMap<Hash, Vec<Version>> = HashMap::new();
-    let mut trash = HashSet::new();
+    let mut trash: HashMap<Hash, HashSet<Hash>> = HashMap::new();
     let mut taken = HashSet::new();
     {
-        let mut stmt = tx.prepare("SELECT id,meta,body FROM articles ORDER BY id")?;
+        let mut stmt = tx.prepare(
+            "SELECT id,meta,body,id IN (SELECT id FROM trash) FROM articles ORDER BY id",
+        )?;
         let mut rows = stmt.query([])?;
         while let Some(row) = rows.next()? {
             let id: String = row.get(0)?;
             let meta = serde_json::from_str(row.get_ref(1)?.as_str()?)?;
             let (key, body) = identity(&meta, row.get_ref(2)?.as_str()?);
-            if let Some(original) = id.strip_prefix("trash-") {
-                taken.insert(original.to_owned());
-                trash.insert(key);
+            taken.insert(id.clone());
+            if row.get::<_, bool>(3)? {
+                trash.entry(key).or_default().insert(body);
             } else {
-                taken.insert(id.clone());
                 index.entry(key).or_default().push(Version {
                     id,
                     body,
@@ -501,10 +507,6 @@ pub fn merge(local: &mut Connection, remote: &Connection) -> Result<String> {
     visit(&source, |mut item| {
         let (key, body) = identity(&item.meta, item.body);
         let versions = index.entry(key).or_default();
-        if versions.is_empty() && trash.contains(&key) {
-            skipped += 1;
-            return Ok(());
-        }
         for version in versions.iter_mut().filter(|v| v.body == body) {
             if let Some(changed) = merge_into(&tx, &version.id, &source, &item)? {
                 if changed && !version.counted {
@@ -513,6 +515,15 @@ pub fn merge(local: &mut Connection, remote: &Connection) -> Result<String> {
                 }
                 return Ok(());
             }
+        }
+        // An active conflict version at the same URL must not revive a
+        // different body the user explicitly moved to the trash.
+        if trash
+            .get(&key)
+            .is_some_and(|bodies| versions.is_empty() || bodies.contains(&body))
+        {
+            skipped += 1;
+            return Ok(());
         }
         let mut id = item.id.to_owned();
         while !taken.insert(id.clone()) {

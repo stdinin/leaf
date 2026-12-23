@@ -25,7 +25,7 @@ const {csp}=require("../tauri.conf.json").app.security;
     await page.exposeFunction("bridge",async(name,{action,data})=>{
       requests.push(action);
       switch(action){
-        case "list":return articles.map(a=>({id:a.id,title:a.meta.title,marks:0}));
+        case "list":return data.trash ? [] : articles.map(a=>({id:a.id,title:a.meta.title,marks:0}));
         case "get":return articles.find(a=>a.id===data.id);
         case "save":return null;
         case "sync_discover":return {ips:["192.168.1.3"],peers:{"192.168.1.8":"手机"}};
@@ -57,8 +57,8 @@ const {csp}=require("../tauri.conf.json").app.security;
     await click("#sync");await click("#devices button");await click("#start");
     await page.getByText("同步完成",{exact:true}).waitFor();
     await click("#previous");await page.getByText("已另存上次同步前的 ZIP。").waitFor();
-    await click("#syncBox .close");await click("#vault");await click("#writeVault");
-    await page.getByText(/已导出 2 篇/).waitFor();await click("#vaultBox .close");
+    await click("#syncBox .close");await click("#preferences");await click("[data-page=storage]");await click("#vault");await click("#writeVault");
+    await page.getByText(/已导出 2 篇/).waitFor();await click("#vaultBox .close");await click("#back");
     await click("#capture");await page.fill("#clipUrl",wechat);await click("#browse");await click("#captureNow");
     await page.getByText(/离线图片 1 \/ 1/).waitFor();
     await page.fill("#clipUrl",folder);await click("#browse");await click("#collection");

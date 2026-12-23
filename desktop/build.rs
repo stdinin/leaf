@@ -2,11 +2,17 @@ fn main() {
     for path in [
         "index.html",
         "app.js",
+        "desktop.js",
+        "shelf.js",
+        "shelf.css",
+        "annotations.js",
+        "annotations.css",
         "extras.js",
         "capture.js",
         "style.css",
         "reader.html",
         "reader.js",
+        "paging.js",
         "reader.css",
     ] {
         println!("cargo:rerun-if-changed=ui/{path}");

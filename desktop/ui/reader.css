@@ -1,27 +1,43 @@
-html{font:19px/1.92 "Song",serif;color:#232321;background:#fff;scrollbar-width:thin}
-body{max-width:var(--tablet-width,696px);padding:clamp(28px,6vw,64px) min(6vw,var(--gap,44px)) 16vh;margin:auto;overflow-wrap:anywhere}
+html{font:19px/1.92 "Song",serif;color:#232321;background:#fff;scrollbar-width:thin;scroll-padding-top:58px}
+body{max-width:var(--tablet-width,696px);padding:clamp(78px,8vw,100px) min(6vw,var(--gap,44px)) 16vh;margin:auto;overflow-wrap:anywhere}
 html.night{color:#e5e3dd;background:#1e1e1d}
 #headline{font:650 1.55rem/1.42 "Microsoft YaHei UI",sans-serif;letter-spacing:.02em;margin:0 0 12px}
 #info{font:14px/1.8 system-ui;color:#797972;margin-bottom:34px}
 .night #info{color:#aaa9a1}
 #info:empty{display:none}
 html.night{color-scheme:dark}
-h1,h2,h3,h4,h5,h6{line-height:1.55;margin:1.7em 0 .75em;scroll-margin:32px}
+h1,h2,h3,h4,h5,h6{line-height:1.55;margin:1.7em 0 .75em;scroll-margin:12px}
 h1,h2{font-size:1.25em}h3,h4,h5,h6{font-size:1.1em}
-p{margin:1.1em 0;text-align:justify;text-justify:inter-ideograph}
-#article{letter-spacing:.015em}
+p{margin:var(--para,1.1em) 0;text-align:justify;text-justify:inter-ideograph}
+#article{letter-spacing:var(--letter,.015em)}
 #article hr{border:none;border-top:1px solid #8884;margin:2em 0}
-#article mark.annotated{border-bottom:2px dotted #c78348}
+#article mark.annotated{border-bottom:2px dotted currentColor}
 #article ol,#article ul{padding-inline-start:1.6em}
 #article li{margin:.35em 0}
-blockquote{padding:3px 18px;border-left:3px solid #df8e4a;margin:1.4em 0;background:#8881}
+blockquote{padding:3px 18px;border-left:3px solid #8888;margin:1.4em 0;background:#8881}
 img{display:block;max-width:100%;height:auto;margin:22px auto;cursor:zoom-in}
 figure{margin:0}figcaption{font-size:.82em;text-align:center;opacity:.75}
 pre,code{font-family:Consolas,monospace;background:#8881;font-size:.9em}
 pre,table,.formula,mjx-container[display=true]{display:block;overflow:auto;padding:14px}
 pre{clear:both;line-height:1.6}pre code{background:none}table{border-collapse:collapse}
 th,td{border:1px solid #8886;padding:6px 12px;min-width:3em}
-mark{color:inherit;cursor:pointer}sup[data-note],a{color:#b45f23;cursor:pointer}.night a{color:#ffb97a}
+mark{border-radius:3px;box-decoration-break:clone;-webkit-box-decoration-break:clone;color:inherit;cursor:pointer}sup[data-note],a{color:inherit;text-decoration:underline;text-underline-offset:.18em;cursor:pointer}
 .focusRef{background:#ffd67870}.leaf-tool{float:right;padding:8px;border:0;color:inherit;opacity:.7;background:transparent;cursor:pointer}
-::selection{background:#f6ab584d}
+::selection{background:#8885}
 @font-face{font-family:Song;src:local("Source Han Serif SC"),local("Noto Serif CJK SC"),local("Songti SC"),local("SimSun")}
+
+/* Keep the same article and selection in both layouts. Only the text flows
+   through columns. The note editor and outline stay outside the scrollport. */
+html.paged{overflow:hidden;scroll-padding:0;--gutter:40px;--head:clamp(60px,9vh,90px);--foot:44px}
+.paged body{max-width:var(--tablet-width,696px);padding:var(--head) min(5vw,44px) var(--foot)}
+.paged.spread body{max-width:calc(2 * var(--tablet-width,696px) + var(--gutter))}
+.paged #pages{height:calc(100vh - var(--head) - var(--foot));position:relative;overflow:hidden;overflow-anchor:none;touch-action:pan-y pinch-zoom}
+.paged #flow{height:100%;column-count:1;column-gap:var(--gutter);column-fill:auto}
+.spread #flow{column-count:2;column-rule:1px solid #8883}
+/* Let the last odd page in a spread align with the left edge. */
+.paged #pages::after{content:"";position:absolute;top:0;left:0;width:var(--extent,0px);height:1px;pointer-events:none}
+.paged :is(h1,h2,h3,h4,h5,h6){break-after:avoid-column}
+.paged p{orphans:2;widows:2}
+.paged img{max-height:calc(100vh - var(--head) - var(--foot) - 44px);object-fit:contain;break-inside:avoid}
+.paged :is(pre,table,.formula,mjx-container[display=true]){box-sizing:border-box;max-width:100%;max-height:calc(100vh - var(--head) - var(--foot) - 10px);overflow:auto;break-inside:avoid}
+#folio{position:fixed;bottom:0;left:0;width:100%;text-align:center;opacity:.55;font:12px/var(--foot) system-ui;font-variant-numeric:tabular-nums;user-select:none;pointer-events:none}

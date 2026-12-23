@@ -5,7 +5,17 @@ use std::{fs, io::Write, path::Path};
 
 pub fn setup(db: &Connection) -> Result<()> {
     db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS pending(id TEXT PRIMARY KEY);
+        "CREATE VIEW IF NOT EXISTS shelf_entries AS
+        SELECT id,meta,prefs,
+          coalesce(case when json_type(prefs,'$.name')='text'
+                        then nullif(json_extract(prefs,'$.name'),'') end,
+                   case when json_type(meta,'$.title')='text'
+                        then json_extract(meta,'$.title') end,'无标题') AS title,
+          coalesce(nullif(cast(json_extract(prefs,'$.collectAt') AS INTEGER),0),
+                   nullif(cast(json_extract(meta,'$.importedAt') AS INTEGER),0),
+                   cast(id AS INTEGER)) AS time
+        FROM articles;
+    CREATE TABLE IF NOT EXISTS pending(id TEXT PRIMARY KEY);
     CREATE VIRTUAL TABLE IF NOT EXISTS pages USING fts5(id UNINDEXED, content,tokenize='trigram');
     CREATE TRIGGER IF NOT EXISTS queue_insert AFTER INSERT ON articles BEGIN
       INSERT OR IGNORE INTO pending VALUES(new.id); END;
@@ -25,13 +35,11 @@ pub fn setup(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-fn notes(prefs: &Value) -> Result<Vec<Value>> {
-    let mut list: Vec<Value> = serde_json::from_str(
-        prefs["marks"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .unwrap_or("[]"),
-    )?;
+pub(crate) fn notes(raw: &str) -> Result<Vec<Value>> {
+    if raw.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut list: Vec<Value> = serde_json::from_str(raw)?;
     list.retain(|v| v["deleted"] != true);
     Ok(list)
 }
@@ -70,7 +78,7 @@ pub fn search(db: &Connection, query: &str) -> Result<()> {
                     text.push_str(string(v, key));
                 }
             }
-            for n in notes(&p)? {
+            for n in notes(string(&p, "marks"))? {
                 for key in ["text", "memo"] {
                     text.push('\n');
                     text.push_str(string(&n, key));
@@ -108,7 +116,7 @@ pub fn export(db: &Connection, dir: &Path) -> Result<usize> {
     let media = stage.path().join("media");
     fs::create_dir(&media)?;
     let mut count = 0;
-    let mut stmt = db.prepare("SELECT id,meta,prefs,body FROM articles ORDER BY id")?;
+    let mut stmt = db.prepare("SELECT id,meta,prefs,body FROM active_articles ORDER BY id")?;
     let mut files =
         db.prepare("SELECT name,data FROM files WHERE article_id=?1 AND name GLOB 'i[0-9]*'")?;
     let mut rows = stmt.query([])?;
@@ -170,7 +178,7 @@ pub fn export(db: &Connection, dir: &Path) -> Result<usize> {
             html = html.replace(&format!("src=\"{name}\""), &format!("src=\"media/{file}\""));
         }
         writeln!(out, "{}\n", html2md::parse_html(&html))?;
-        let marks = notes(&p)?;
+        let marks = notes(string(&p, "marks"))?;
         if !marks.is_empty() {
             writeln!(out, "## 标注\n")?;
         }

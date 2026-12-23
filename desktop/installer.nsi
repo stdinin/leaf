@@ -4,7 +4,7 @@ SetCompressor /SOLID lzma
 !include "MUI2.nsh"
 
 !define PRODUCT "拾页 · Leaf Desktop"
-!define VERSION "0.2.0"
+!define VERSION "0.4.0"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\studio.leaf.reader.desktop"
 
 Name "${PRODUCT}"

@@ -132,7 +132,9 @@ fn handle(app: &tauri::AppHandle, shelf: &Shelf, action: &str, data: Value) -> R
         "capture_save" => crate::clip::save(&mut *lock()?, data),
         "capture_existing" => crate::clip::existing(&*lock()?, data),
         _ if action.starts_with("capture_") => crate::capture::handle(app, action, data),
-        "list" => leaf::shelf(&*lock()?, field("query")).map(Value::Array),
+        "list" => leaf::list(&*lock()?, field("query"), data["trash"] == true).map(Value::Array),
+        "annotations" => leaf::annotations(&*lock()?).map(Value::Array),
+        "batch" => Ok(json!(leaf::batch(&mut *lock()?, &data)?)),
         "get" => leaf::article(&*lock()?, id),
         "save" => {
             leaf::save(&mut *lock()?, id, data["patch"].clone())?;
@@ -247,6 +249,65 @@ async fn image(
     .map_err(|e| e.to_string())?
 }
 
+// Coordinates are physical pixels. Store the logical size so a DPI change
+// cannot turn a previously normal window into an oversized one.
+fn remember_window(w: &tauri::Window) -> Result<()> {
+    if w.is_minimized()? {
+        return Ok(());
+    }
+    let path = w.path().app_data_dir()?.join("window.json");
+    let state = if w.is_maximized()? {
+        let mut state = fs::read(&path)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .filter(Value::is_object)
+            .unwrap_or_else(|| json!({}));
+        state["maximized"] = json!(true);
+        state
+    } else {
+        let pos = w.outer_position()?;
+        let size = w.inner_size()?.to_logical::<f64>(w.scale_factor()?);
+        json!({"width": size.width, "height": size.height,
+               "x": pos.x, "y": pos.y, "maximized": false})
+    };
+    fs::write(path, serde_json::to_vec(&state)?)?;
+    Ok(())
+}
+
+fn restore_window(w: &tauri::WebviewWindow, dir: &std::path::Path) -> Result<()> {
+    let state: Value = serde_json::from_slice(&fs::read(dir.join("window.json"))?)?;
+    if let (Some(x), Some(y), Some(width), Some(height)) = (
+        state["x"].as_i64(),
+        state["y"].as_i64(),
+        state["width"].as_f64(),
+        state["height"].as_f64(),
+    ) {
+        // Leave the default placement intact if the previous monitor disappeared.
+        for display in w.available_monitors()? {
+            let area = display.work_area();
+            let left = i64::from(area.position.x);
+            let top = i64::from(area.position.y);
+            let right = left + i64::from(area.size.width);
+            let bottom = top + i64::from(area.size.height);
+            if x < left - 16 || x >= right || y < top - 16 || y >= bottom {
+                continue;
+            }
+            let scale = display.scale_factor();
+            let width = ((width.max(860.0) * scale).round() as u32).min(area.size.width);
+            let height = ((height.max(570.0) * scale).round() as u32).min(area.size.height);
+            let x = x.clamp(left, right - i64::from(width));
+            let y = y.clamp(top, bottom - i64::from(height));
+            w.set_position(tauri::PhysicalPosition::new(x as i32, y as i32))?;
+            w.set_size(tauri::PhysicalSize::new(width, height))?;
+            break;
+        }
+    }
+    if state["maximized"] == true {
+        w.maximize()?;
+    }
+    Ok(())
+}
+
 pub fn run() {
     let builder =
         tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -272,8 +333,11 @@ pub fn run() {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     if w.state::<Job>().busy() {
                         api.prevent_close();
-                    } else if let Some(c) = w.get_webview_window("capture") {
-                        let _ = c.destroy();
+                    } else {
+                        let _ = remember_window(w);
+                        if let Some(c) = w.get_webview_window("capture") {
+                            let _ = c.destroy();
+                        }
                     }
                 }
             }
@@ -281,6 +345,9 @@ pub fn run() {
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             fs::create_dir_all(&dir)?;
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = restore_window(&w, &dir);
+            }
             let db = Connection::open(dir.join("shelf.sqlite3"))?;
             leaf::schema(&db)?;
             app.manage(Mutex::new(db));

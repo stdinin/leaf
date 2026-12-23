@@ -244,6 +244,8 @@ pub fn import(conn: &mut Connection, path: &Path) -> Result<usize> {
         let meta = read_text(&mut zip, &id, "meta")?;
         let body = read_text(&mut zip, &id, "body")?;
         let prefs = read_text(&mut zip, &id, "prefs")?;
+        // Trashed IDs stay reserved. An identical reimport must neither
+        // resurrect an article nor overwrite its local edits and attachments.
         let existing: Option<bool> = tx
             .query_row(
                 "SELECT meta = ?2 AND body = ?3 FROM articles WHERE id = ?1",
@@ -289,8 +291,12 @@ fn put(zip: &mut ZipWriter<&mut File>, key: &str, data: &[u8]) -> Result<()> {
 pub fn export(conn: &Connection, path: &Path) -> Result<()> {
     crate::schema(conn)?;
     let tx = conn.unchecked_transaction()?;
-    let count: usize = tx.query_row("SELECT count(*) FROM articles", [], |row| row.get(0))?;
-    let files: usize = tx.query_row("SELECT count(*) FROM files", [], |row| row.get(0))?;
+    let count: usize = tx.query_row("SELECT count(*) FROM active_articles", [], |row| row.get(0))?;
+    let files: usize = tx.query_row(
+        "SELECT count(*) FROM files WHERE article_id NOT IN (SELECT id FROM trash)",
+        [],
+        |row| row.get(0),
+    )?;
     ensure!(
         count <= (MAX_ENTRIES - 2) / 3 && files <= MAX_ENTRIES - 2 - 3 * count,
         "Too many Leaf-3 entries"
@@ -301,7 +307,7 @@ pub fn export(conn: &Connection, path: &Path) -> Result<()> {
     {
         let mut zip = ZipWriter::new(tmp.as_file_mut());
         put(&mut zip, "Leaf-3", count.to_string().as_bytes())?;
-        let mut articles = tx.prepare("SELECT id,meta,body,prefs FROM articles ORDER BY id")?;
+        let mut articles = tx.prepare("SELECT id,meta,body,prefs FROM active_articles ORDER BY id")?;
         let mut attachments =
             tx.prepare("SELECT name,data FROM files WHERE article_id = ?1 ORDER BY name")?;
         let mut rows = articles.query([])?;

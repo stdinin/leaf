@@ -74,7 +74,7 @@
   const vault=panel("vaultBox","导出到 Obsidian",[
     '<p>在所选文件夹内新建独立的 Leaf 目录。每篇文章保存为 Markdown，附带来源、分类、标签和批注，离线图片存入 media 子目录。</p>',
     '<div class="row"><button id="writeVault" class="primary">选择目录并导出</button><button id="check">检查更新</button></div>',
-    '<p class="muted">Leaf Desktop · 0.2.0</p>'
+    '<p class="muted">Leaf Desktop · 0.4.0</p>'
   ].join(""));
   const info=vault.querySelector('[role="status"]');
   $("vault").onclick=()=>{info.textContent="";vault.showModal()};

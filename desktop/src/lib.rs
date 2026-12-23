@@ -3,10 +3,13 @@ pub mod clip;
 pub mod library;
 pub mod mandu;
 pub mod merge;
+mod shelf;
 pub mod sync;
 pub mod wire;
 
-use anyhow::{ensure, Result};
+pub use shelf::{annotations, batch, list};
+
+use anyhow::{ensure, Context, Result};
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
 
@@ -19,7 +22,15 @@ pub fn schema(conn: &Connection) -> Result<()> {
     CREATE TABLE IF NOT EXISTS files(
         article_id TEXT REFERENCES articles(id) ON DELETE CASCADE,
         name TEXT, data BLOB, PRIMARY KEY(article_id,name)
-    );",
+    );
+    CREATE TABLE IF NOT EXISTS trash(
+        id TEXT PRIMARY KEY NOT NULL REFERENCES articles(id) ON DELETE CASCADE
+    );
+    CREATE VIEW IF NOT EXISTS active_articles AS
+        SELECT * FROM articles WHERE id NOT IN (SELECT id FROM trash);
+    CREATE TRIGGER IF NOT EXISTS protect_trash BEFORE UPDATE ON articles
+        WHEN old.id IN (SELECT id FROM trash)
+        BEGIN SELECT RAISE(ABORT,'文章在回收站，请先还原'); END;",
     )?;
     library::setup(conn)
 }
@@ -83,45 +94,18 @@ pub fn create(conn: &mut Connection, title: &str, text: &str, markdown: bool) ->
     Ok(id)
 }
 
-// Return small summaries. Never send the entire offline archive with the list.
 pub fn shelf(conn: &Connection, query: &str) -> Result<Vec<Value>> {
-    library::search(conn, query.trim())?;
-    let mut stmt=conn.prepare("SELECT id,meta,prefs FROM articles
-        WHERE ?1 OR id IN (SELECT id FROM temp.search_hits)
-        ORDER BY coalesce(nullif(json_extract(prefs,'$.collectAt'),0),json_extract(meta,'$.importedAt'),cast(id AS integer)) DESC")?;
-    let mut rows = stmt.query([query.trim().is_empty()])?;
-    let mut list = vec![];
-    while let Some(row) = rows.next()? {
-        let m: Value = serde_json::from_str(&row.get::<_, String>(1)?)?;
-        let p: Value = serde_json::from_str(&row.get::<_, String>(2)?)?;
-        let n = if let Some(raw) = p["marks"].as_str().filter(|s| !s.is_empty()) {
-            let marks: Vec<Value> = serde_json::from_str(raw).unwrap_or_default();
-            marks.iter().filter(|m| m["deleted"] != true).count()
-        } else {
-            0
-        };
-        let title = p["name"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .or_else(|| m["title"].as_str())
-            .unwrap_or("无标题");
-        let preview = p["summary"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .or_else(|| m["preview"].as_str())
-            .unwrap_or("");
-        list.push(json!({"id":row.get::<_,String>(0)?,"title":title,"source":m["source"],"preview":preview.chars().take(100).collect::<String>(),
-          "marks":n,"star":p["star"],"done":p["done"],"pct":p["pct"],"tag":p["tag"],"cat":p["cat"]}));
-    }
-    Ok(list)
+    list(conn, query, false)
 }
 
 pub fn article(conn: &Connection, id: &str) -> Result<Value> {
-    let (meta, body, prefs): (String, String, String) = conn.query_row(
-        "SELECT meta,body,prefs FROM articles WHERE id=?1",
-        [id],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-    )?;
+    let (meta, body, prefs): (String, String, String) = conn
+        .query_row(
+            "SELECT meta,body,prefs FROM active_articles WHERE id=?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .context("无法打开文章，请检查文章是否已移入回收站")?;
     Ok(
         json!({"id":id,"meta":serde_json::from_str::<Value>(&meta)?,"body":body,"prefs":serde_json::from_str::<Value>(&prefs)?}),
     )
@@ -129,7 +113,9 @@ pub fn article(conn: &Connection, id: &str) -> Result<Value> {
 
 pub fn save(conn: &mut Connection, id: &str, patch: Value) -> Result<()> {
     let tx = conn.transaction()?;
-    let raw: String = tx.query_row("SELECT prefs FROM articles WHERE id=?1", [id], |r| r.get(0))?;
+    let raw: String = tx.query_row("SELECT prefs FROM active_articles WHERE id=?1", [id], |r| {
+        r.get(0)
+    })?;
     let mut prefs: Value = serde_json::from_str(&raw)?;
     ensure!(prefs.is_object(), "无效文章属性");
     for (key, v) in patch

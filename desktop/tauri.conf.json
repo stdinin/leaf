@@ -1,6 +1,6 @@
 {
   "productName": "Leaf Desktop",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "identifier": "studio.leaf.reader.desktop",
   "plugins": {
     "updater": { "pubkey": "" }
@@ -17,10 +17,20 @@
         "height": 824,
         "minWidth": 860,
         "minHeight": 570,
+        "decorations": false,
         "dragDropEnabled": false
       }
     ],
     "security": {
+      "capabilities": [{
+        "identifier": "main-titlebar",
+        "windows": ["main"],
+        "permissions": [
+          "core:window:allow-start-dragging", "core:window:allow-minimize",
+          "core:window:allow-toggle-maximize", "core:window:allow-is-maximized",
+          "core:window:allow-internal-toggle-maximize", "core:window:allow-close"
+        ]
+      }],
       "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self'; connect-src 'self' ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'"
     }
   },
