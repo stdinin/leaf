@@ -42,6 +42,11 @@ public class Main extends Activity {
     GradientDrawable shape(int color,int r){
         GradientDrawable b=new GradientDrawable();b.setColor(color);b.setCornerRadius(dp(r));return b;
     }
+    // Touch feedback for tappable rows and text actions.
+    void pressable(View v,int radius){
+        v.setBackground(new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(dark?0x22ffffff:0x14000000),null,shape(Color.WHITE,radius)));
+    }
     LinearLayout stack(boolean horizontal){
         LinearLayout l=new LinearLayout(this);l.setOrientation(horizontal?0:1);
         l.setGravity(horizontal?Gravity.CENTER_VERTICAL:Gravity.TOP);return l;
@@ -54,6 +59,7 @@ public class Main extends Activity {
     }
     TextView action(String s,Runnable run){
         TextView a=label(s,15,GREEN,true);pad(a,11,12);a.setGravity(Gravity.CENTER);
+        pressable(a,10);
         a.setOnClickListener(v->run.run());a.setMinHeight(dp(46));return a;
     }
     void stretch(LinearLayout l,View v){
@@ -355,9 +361,15 @@ public class Main extends Activity {
     }
     void barItem(LinearLayout row,String key,String name,boolean active,Runnable fn){
         LinearLayout cell=stack(false);cell.setGravity(Gravity.CENTER);cell.setOnClickListener(v->fn.run());
-        int ink=active?INK:0xff888888;
-        cell.addView(icon(key,name,reading==null?17:21,ink,null));
-        TextView l=label(name,reading==null?13:8,ink,false);l.setGravity(Gravity.CENTER);l.setSingleLine();l.setEllipsize(TextUtils.TruncateAt.END);l.setPadding(0,dp(3),0,0);cell.addView(l);
+        pressable(cell,14);
+        int ink=active?INK:(dark?0xff888888:0xff8a8a8a);
+        LinearLayout pill=stack(false);pill.setGravity(Gravity.CENTER);pill.setPadding(dp(14),dp(4),dp(14),dp(4));
+        if(active&&reading==null)pill.setBackground(shape(SURFACE,16));
+        LinearLayout.LayoutParams iconParams=new LinearLayout.LayoutParams(dp(reading==null?19:21),dp(reading==null?19:21));
+        iconParams.gravity=Gravity.CENTER_HORIZONTAL;
+        pill.addView(icon(key,name,reading==null?19:21,ink,null),iconParams);
+        TextView l=label(name,reading==null?12:8,ink,active&&reading==null);l.setGravity(Gravity.CENTER);l.setSingleLine();l.setEllipsize(TextUtils.TruncateAt.END);l.setPadding(0,dp(2),0,0);pill.addView(l);
+        cell.addView(pill);
         row.addView(cell,new LinearLayout.LayoutParams(0,MATCH,1));
     }
     void overlay(FrameLayout parent,View child,int w,int h,int gravity,int x,int y){
@@ -449,7 +461,13 @@ public class Main extends Activity {
             int idx=i;if(i==4||i==8)col.addView(rule(),MATCH,1);
             LinearLayout r=stack(true);pad(r,22,0);
             r.addView(icon(keys[i],entries[i],20,INK,null));TextView t=label(entries[i],15,INK,false);pad(t,18,0);r.addView(t);
-            if(i==0&&!hub&&!marked||i==2&&hub&&!marked||i==3&&marked)r.setBackgroundColor(SURFACE);
+            boolean current=i==0&&!hub&&!marked||i==2&&hub&&!marked||i==3&&marked;
+            if(current){
+                LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(MATCH,dp(48));
+                rp.setMargins(dp(10),0,dp(10),0);r.setLayoutParams(rp);r.setPadding(dp(12),0,dp(12),0);
+                r.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(dark?0x22ffffff:0x14000000),shape(SURFACE,12),shape(Color.WHITE,12)));
+            }else pressable(r,0);
             r.setOnClickListener(v->{dlg.dismiss();
                 if(idx==0)choose(0);else if(idx==1)ListPicker.show(this);else if(idx==2)openHub();else if(idx==3){hub=false;marked=true;offset=0;home();}
                 else if(idx==4)zhMenu();else if(idx==5)pending();else if(idx==6)batch();else if(idx==7)trashMenu();
@@ -519,7 +537,7 @@ public class Main extends Activity {
         head.addView(top,MATCH,MATCH);
         String heading=hub?"收藏":!query.isEmpty()?"搜索结果":!tag.isEmpty()?"# "+tag:!category.isEmpty()?category:
             marked?"标注":mode==0?"":filters[mode];
-        final TextView headingView=!heading.isEmpty()?label(heading,16,INK,true):null;
+        final TextView headingView=!heading.isEmpty()?label(heading,17,INK,true):null;
         if(headingView!=null){
             headingView.setGravity(Gravity.CENTER);headingView.setSingleLine();headingView.setEllipsize(TextUtils.TruncateAt.END);
             headingView.setOnClickListener(v->{if(listing!=null)listing.setSelection(0);});
@@ -564,6 +582,9 @@ public class Main extends Activity {
             shownPlace=marked?marksPlace:shelfPlace;
             shownScope=new JSONArray(Arrays.asList(mode,category,tag,query,marked?markFilter:sort,flag("asc",""))).toString();
             sc=new ListView(this);listing=sc;sc.setDivider(null);sc.setCacheColorHint(Color.TRANSPARENT);
+            sc.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+            sc.setVerticalScrollBarEnabled(false);
+            if(android.os.Build.VERSION.SDK_INT>=29)sc.setEdgeEffectColor(dark?0xff555555:0xffbbbbbb);
             body.addView(sc,sp);
         }
         LinearLayout foot=stack(true);foot.setBackgroundColor(PAPER);foot.setElevation(dp(2));
@@ -612,8 +633,14 @@ public class Main extends Activity {
                 if(headingView!=null&&!qTerms.isEmpty())headingView.setText("搜索结果 · "+dirs.size());
                 LinearLayout list=stack(false);
                 if(dirs.isEmpty()){
-                    TextView empty=label(marked?"暂无标注":mode!=0||!query.isEmpty()||!category.isEmpty()||!tag.isEmpty()?"没有匹配的文章":"暂无文章",16,GRAY,false);
-                    empty.setGravity(Gravity.CENTER);empty.setPadding(0,dp(105),0,dp(8));list.addView(empty);
+                    TextView glyph=label("拾",44,GRAY,true);
+                    glyph.setGravity(Gravity.CENTER);glyph.setPadding(0,dp(96),0,dp(10));list.addView(glyph);
+                    TextView empty=label(marked?"暂无标注":mode!=0||!query.isEmpty()||!category.isEmpty()||!tag.isEmpty()?"没有匹配的文章":"暂无文章",16,INK,true);
+                    empty.setGravity(Gravity.CENTER);empty.setPadding(0,0,0,dp(6));list.addView(empty);
+                    TextView hint=label(marked?"在正文中选中文字即可高亮、划线或写笔记"
+                        :mode!=0||!query.isEmpty()||!category.isEmpty()||!tag.isEmpty()?"换个关键词，或清除当前筛选再看看"
+                        :"点右下角加号添加文章，或从其他应用分享链接到拾页",13,MUTED,false);
+                    hint.setGravity(Gravity.CENTER);hint.setPadding(dp(36),0,dp(36),dp(8));list.addView(hint);
                     if(!marked&&mode==0&&query.isEmpty()&&category.isEmpty()&&tag.isEmpty())list.addView(action("阅读示例文章",this::sample));
                 }
                 listRef.setAdapter(new BaseAdapter(){
@@ -662,7 +689,8 @@ public class Main extends Activity {
     }
     void addRow(LinearLayout list,File d,JSONObject m){
         String id=d.getName();
-        LinearLayout row=stack(false);row.setPadding(dp(11),dp(5),dp(11),dp(7));
+        LinearLayout row=stack(false);row.setPadding(dp(16),dp(9),dp(16),dp(11));
+        pressable(row,0);
         long collected=prefs.getLong("collectAt"+id,0);
         boolean approx=collected>0&&flag("collectApprox",id);
         boolean dayOnly=collected>0&&!approx&&flag("collectDay",id);
@@ -686,22 +714,34 @@ public class Main extends Activity {
             View dot=new View(this){
                 final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
                 @Override protected void onDraw(Canvas c){
-                    paint.setColor(GRAY);
-                    c.drawArc(.5f,.5f,getWidth()-.5f,getHeight()-.5f,-90,360-pct*3.6f,true,paint);
+                    float w=getWidth(),h=getHeight(),in=dp(1)+.5f;
+                    paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));
+                    paint.setStrokeCap(Paint.Cap.ROUND);
+                    paint.setColor(dark?0xff3a3a3a:0xffe2e2e2);
+                    c.drawArc(in,in,w-in,h-in,0,360,false,paint);
+                    if(pct>0){
+                        paint.setColor(INK);
+                        c.drawArc(in,in,w-in,h-in,-90,pct*3.6f,false,paint);
+                    }
                 }
             };
-            dot.setContentDescription("已读 "+(int)pct+"%");meta.addView(dot,dp(11),dp(11));
+            dot.setContentDescription("已读 "+(int)pct+"%");
+            LinearLayout.LayoutParams dotParams=new LinearLayout.LayoutParams(dp(14),dp(14));
+            dotParams.gravity=Gravity.CENTER_VERTICAL;meta.addView(dot,dotParams);
         }
         meta.addView(label(" "+when,14,GRAY,false));row.addView(meta);
         List<String> qTerms=Search.terms(query);
-        TextView t=label(title(m,id),15,INK,true);t.setMaxLines(3);t.setEllipsize(TextUtils.TruncateAt.END);
+        boolean done=flag("done",id);
+        TextView t=label(title(m,id),16,done?MUTED:INK,true);t.setMaxLines(3);t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setLineSpacing(0,1.25f);t.setPadding(0,dp(3),0,0);
         if(!qTerms.isEmpty())t.setText(highlightTerms(title(m,id),qTerms));
         row.addView(t);
         String snippet=m.optString("snippet",m.optString("preview"));
         if(!snippet.isEmpty()&&(!flag("compact","")||marked)){
-            TextView p=label(snippet,14,dark?0xffbbbbbb:0xff252525,false);p.setMaxLines(marked?4:2);p.setEllipsize(TextUtils.TruncateAt.END);
+            TextView p=label(snippet,14,done?GRAY:(dark?0xffbbbbbb:0xff3d3d3d),false);p.setMaxLines(marked?4:2);p.setEllipsize(TextUtils.TruncateAt.END);
+            p.setLineSpacing(0,1.45f);
             if(!qTerms.isEmpty())p.setText(highlightTerms(snippet,qTerms));
-            p.setPadding(0,dp(4),0,0);row.addView(p);
+            p.setPadding(0,dp(5),0,0);row.addView(p);
         }
         if(flag("details",""))row.addView(label(m.optString("source")+"  ·  "+m.optInt("length")+" 字",12,MUTED,false));
         row.setOnClickListener(v->{offset=listing.getFirstVisiblePosition();open(d);});
@@ -1945,7 +1985,8 @@ public class Main extends Activity {
         });
     }
     View clipRow(Clip c){
-        LinearLayout wrap=stack(false),row=stack(false),head=stack(true);pad(row,15,15);
+        LinearLayout wrap=stack(false),row=stack(false),head=stack(true);pad(row,16,13);
+        pressable(row,0);
         JSONObject n=c.n;boolean book=n.optBoolean("bookmark");
         head.addView(icon(book?"bookmark":"file","来源",13,MUTED,null));
         TextView t=label(" "+c.title,13,MUTED,false);t.setSingleLine();t.setEllipsize(TextUtils.TruncateAt.END);stretch(head,t);
@@ -1961,7 +2002,7 @@ public class Main extends Activity {
             quote.setTextColor(rgba(foreground,INK));
         }else if(bare)color=SURFACE;
         if(n.optBoolean("under")||bare)quote.setPaintFlags(quote.getPaintFlags()|Paint.UNDERLINE_TEXT_FLAG);
-        quote.setBackground(shape(book?SURFACE:color,3));
+        quote.setBackground(shape(book?SURFACE:color,8));
         LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(MATCH,WRAP);qp.topMargin=dp(9);row.addView(quote,qp);
         String memo=n.optString("memo").trim();
         if(!memo.isEmpty()){
