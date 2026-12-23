@@ -20,7 +20,7 @@ nav .toc-row{display:flex;align-items:center}
 nav .toc-row button:first-child{flex:1 1 auto;display:block;text-align:left;padding:11px 12px;line-height:1.5;overflow-wrap:anywhere;border-radius:10px}
 nav .toc-row button:active,nav .edit-item:active{background:var(--tint)}
 nav .toc-row .fold{flex:0 0 38px;height:38px;color:var(--muted);font-size:16px;border-radius:10px}
-nav .current{color:var(--accent);background:var(--tint);box-shadow:inset 3px 0 0 var(--accent);font-weight:600}
+nav .current{color:var(--accent);background:var(--tint);font-weight:600}
 .note-list{display:flex;flex-direction:column;gap:10px;padding:12px 4px 24px}
 .note-card{display:flex;flex-direction:column;gap:8px;background:var(--tint);border-radius:12px;padding:12px 14px}
 .note-top{display:flex;align-items:flex-start;gap:10px}
