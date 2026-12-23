@@ -360,10 +360,13 @@ public class Main extends Activity {
         ImageView v=icon(icon,desc,44,INK,fn);pad(v,11,11);return v;
     }
     void barItem(LinearLayout row,String key,String name,boolean active,Runnable fn){
+        barItem(row,key,name,active,active?INK:(dark?0xff888888:0xff8a8a8a),fn);
+    }
+    void barItem(LinearLayout row,String key,String name,boolean active,int ink,Runnable fn){
         LinearLayout cell=stack(false);cell.setGravity(Gravity.CENTER);cell.setOnClickListener(v->fn.run());
         pressable(cell,14);
-        int ink=active?INK:(dark?0xff888888:0xff8a8a8a);
-        LinearLayout pill=stack(false);pill.setGravity(Gravity.CENTER);pill.setPadding(dp(14),dp(4),dp(14),dp(4));
+        int px=dp(reading==null?14:4);
+        LinearLayout pill=stack(false);pill.setGravity(Gravity.CENTER);pill.setPadding(px,dp(4),px,dp(4));
         if(active&&reading==null)pill.setBackground(shape(SURFACE,16));
         LinearLayout.LayoutParams iconParams=new LinearLayout.LayoutParams(dp(reading==null?19:21),dp(reading==null?19:21));
         iconParams.gravity=Gravity.CENTER_HORIZONTAL;
@@ -2150,15 +2153,10 @@ public class Main extends Activity {
             for(int i=0;i<6;i++){
                 if(j*6+i>=16){row.addView(new View(this),new LinearLayout.LayoutParams(0,MATCH,1));continue;}
                 int k=order[j*6+i];
-                barItem(row,keys[k],labels[k],true,()->{
+                barItem(row,keys[k],labels[k],true,k==15?0xffd43d3d:INK,()->{
                     if(k!=5&&expanded){expanded=false;readerActions();}
                     tasks[k].run();
                 });
-                if(k==15){
-                    LinearLayout cell=(LinearLayout)row.getChildAt(i);
-                    ((ImageView)cell.getChildAt(0)).setColorFilter(0xffd43d3d);
-                    ((TextView)cell.getChildAt(1)).setTextColor(0xffd43d3d);
-                }
             }
         }
         back.setVisibility(readerBottom.getVisibility()==View.VISIBLE&&(expanded||web.getScrollY()<dp(8))?View.VISIBLE:View.GONE);
