@@ -98,6 +98,7 @@
   <div id="workspace">
     <div id="frame"></div>
     <aside id="sidebar" hidden>
+      <div class="splitter" id="sideGrip" role="separator" aria-label="目录栏宽度" aria-orientation="vertical" tabindex="0"></div>
       <header><strong id="sideTitle"></strong><button id="manage" class="muted push">管理目录</button>
         <button id="hideSide" data-icon="close" title="关闭侧栏"></button></header>
       <div id="entries"></div>
@@ -110,6 +111,10 @@
     <p>导入手机上的拾页备份，或添加一篇本地文稿。<br>文章和标注都保存在这台电脑上。</p>
     <button class="primary" id="restore" data-icon="archive">导入拾页 ZIP</button>
     <button id="sample">打开示例文章</button>
+    <div class="keys">
+      <span><kbd>Ctrl K</kbd>搜索</span><span><kbd>Ctrl P</kbd>命令面板</span>
+      <span><kbd>↑</kbd><kbd>↓</kbd>浏览书架</span><span><kbd>Ctrl B</kbd>收起书架</span>
+    </div>
   </section>
 </main>
 <dialog id="palette" aria-label="命令面板">

@@ -49,11 +49,17 @@ const layout = {...defaults};
 for (const [key,value] of Object.entries(defaults)) {
   if (localStorage.getItem(key) != null) layout[key] = typeof value === "number" ? Number(localStorage[key]) : localStorage[key];
 }
-function notify(message, sticky = false) {
+function notify(message, sticky = false, actionLabel, action) {
   clearTimeout(toastTimer);
-  $("status").textContent = message;
-  $("status").hidden = false;
-  if (!sticky) toastTimer = setTimeout(() => $("status").hidden = true, 4200);
+  const box = $("status");
+  box.replaceChildren(node("span", message));
+  if (actionLabel) {
+    const b = node("button", actionLabel, "toastAction");
+    b.onclick = e => { e.stopPropagation(); box.hidden = true; run(action)(); };
+    box.append(b);
+  }
+  box.hidden = false;
+  if (!sticky) toastTimer = setTimeout(() => box.hidden = true, actionLabel ? 8000 : 4200);
 }
 const report = e => notify(e?.message || String(e), true);
 const run = fn => (...args) => Promise.resolve().then(() => fn(...args)).catch(report);
@@ -143,11 +149,20 @@ function matches(a, key) {
   return !!a[key];
 }
 function navigation() {
+  const totals = {all:0,unread:0,done:0,reading:0,marks:0,star:0,unstarred:0,uncategorized:0,notes:0};
+  for (const a of shelf) {
+    totals.all++;
+    totals.notes += a.marks || 0;
+    if (a.done) totals.done++; else totals.unread++;
+    if (!a.done && a.pct > 0) totals.reading++;
+    if (a.marks) totals.marks++;
+    if (a.star) totals.star++; else totals.unstarred++;
+    if (!split(a.cat).length) totals.uncategorized++;
+  }
   for (const b of filters) {
     const key = b.dataset.key;
     b.classList.toggle("active", filter === key);
-    const count = key === "trash" ? trashRows.length : !key ? shelf.reduce((n,a)=>n+(a.marks||0),0)
-      : shelf.filter(a => matches(a,key)).length;
+    const count = key === "trash" ? trashRows.length : !key ? totals.notes : totals[key];
     b.lastChild.textContent = count;
     b.lastChild.classList.toggle("longCount",count>999);
     if (filter === key) $("filterName").textContent = b.dataset.label;
@@ -187,6 +202,14 @@ $("search").oninput = () => {
   searchVersion++;
   clearTimeout(debounce);
   debounce = setTimeout(run(refresh),160);
+};
+$("search").onkeydown = e => {
+  if (e.key === "ArrowDown") { e.preventDefault(); $("list").querySelector(".item")?.focus(); }
+  if (e.key === "Escape" && $("search").value) {
+    e.stopPropagation();
+    $("search").value = "";
+    $("search").dispatchEvent(new Event("input"));
+  }
 };
 function resetFilters() {
   endSelection();
@@ -377,6 +400,7 @@ async function openArticle(id, reload = false, onReady) {
     });
     if (active !== item) return;
     reader = w;
+    $("frame").querySelector(".skeleton")?.remove();
     $("actions").hidden = false;
     revealTools();
     paintSide();
@@ -387,7 +411,14 @@ async function openArticle(id, reload = false, onReady) {
   reader = null;
   $("welcome").hidden = $("actions").hidden = true;
   $("entries").replaceChildren();
-  $("frame").replaceChildren(frame);
+  const skeleton = node("div","","skeleton");
+  skeleton.setAttribute("aria-hidden","true");
+  for (const w of [62,92,96,88,94,70]) {
+    const line = node("i","");
+    line.style.width = w+"%";
+    skeleton.append(line);
+  }
+  $("frame").replaceChildren(frame, skeleton);
   localStorage.current = id;
   $("currentTitle").textContent = readTitle(item);
   paintArticleTools();
@@ -425,6 +456,9 @@ function search() {
 const commands = [
   ["设置","Ctrl+,","preferences"],["全局标注中心","Ctrl+Shift+M","allNotes"],["命令面板","Ctrl+P","commands"],
   ["搜索文章和标注","Ctrl+K",search],["添加文章","Ctrl+N","add"],
+  ["全部文章","Ctrl+1",()=>choose("all")],["待读列表","Ctrl+2",()=>choose("unread")],
+  ["收藏列表","Ctrl+3",()=>choose("star")],["有标注列表","Ctrl+4",()=>choose("marks")],
+  ["回收站","Ctrl+5",()=>choose("trash")],
   ["切换书架","Ctrl+B","collapse"],["切换分类与标签","Ctrl+Shift+B","navToggle"],
   ["切换主题","","theme"],["阅读设置","","typeset"],["数据与同步","",()=>openSettings("storage")],
   ["剪藏文章","","capture"],["同步","","sync"]
@@ -436,19 +470,52 @@ const reading = [
   ["切换阅读模式","Ctrl+L","mode"],["保存进度","Ctrl+S",run(flush)]
 ];
 function execute(action) { if (typeof action === "string") $(action).click(); else action(); }
+// Subsequence match; returns score and matched indexes, or null.
+function fuzzy(label, q) {
+  const text = label.toLowerCase();
+  let at = 0, score = 0;
+  const hits = [];
+  for (const ch of q) {
+    const found = text.indexOf(ch, at);
+    if (found < 0) return null;
+    score += found === at ? 3 : 1;
+    if (found === 0 || " ·/：:（(".includes(text[found-1])) score += 2;
+    hits.push(found);
+    at = found + 1;
+  }
+  return {score: score - label.length / 100, hits};
+}
+function highlighted(label, hits) {
+  const span = node("span", "");
+  let last = 0;
+  for (const i of hits) {
+    span.append(label.slice(last, i), node("mark", label[i]));
+    last = i + 1;
+  }
+  span.append(label.slice(last));
+  return span;
+}
 function results() {
   const q = $("commandQuery").value.trim().toLowerCase();
-  const options = [...commands,...(reader ? reading : []),...shelf.map(a => [a.title,"文章",run(async () => { await openArticle(a.id); revealActiveRow(); })])];
-  const rows = [];
+  const readingFirst = [...shelf].sort((a,b)=>
+    (!b.done && b.pct>0) - (!a.done && a.pct>0) || (b.time||0)-(a.time||0));
+  const options = [...commands,...(reader ? reading : []),
+    ...readingFirst.map(a => [a.title, !a.done && a.pct>0 ? "在读" : "文章",
+      run(async () => { await openArticle(a.id); revealActiveRow(); })])];
+  const scored = [];
   for (const [label,key,action] of options) {
-    if (!(label+key).toLowerCase().includes(q)) continue;
-    const b = node("button","",!rows.length ? "active" : "");
-    b.append(node("span",label));
-    if (key) b.append(node("kbd",key));
-    b.onclick = () => { $("palette").close(); execute(action); };
-    rows.push(b);
-    if (rows.length === 60) break;
+    if (!q) { scored.push({label,key,action,score:0,hits:[]}); continue; }
+    const hit = fuzzy(label, q) || (key.toLowerCase().includes(q) ? {score:0,hits:[]} : null);
+    if (hit) scored.push({label,key,action,...hit});
   }
+  if (q) scored.sort((a,b) => b.score - a.score);
+  const rows = scored.slice(0, 60).map(({label,key,action,hits}, i) => {
+    const b = node("button","",i ? "" : "active");
+    b.append(hits.length ? highlighted(label, hits) : node("span",label));
+    if (key) b.append(node(key === "文章" || key === "在读" ? "span" : "kbd",key,key === "文章" || key === "在读" ? "kind" : ""));
+    b.onclick = () => { $("palette").close(); execute(action); };
+    return b;
+  });
   $("results").replaceChildren(...(rows.length ? rows : [node("p","没有匹配的命令或文章")]));
   $("results").scrollTop = 0;
 }
@@ -483,7 +550,12 @@ function shortcut(e) {
     else if (side) setSide("");
     return;
   }
-  if (!ctrl && key !== "f11") return;
+  if (!ctrl && key !== "f11") {
+    if (e.target?.matches?.("input,textarea,select,[contenteditable]")) return;
+    if (key === "/") { e.preventDefault(); search(); }
+    else if (key === "?") { e.preventDefault(); openSettings("keys"); }
+    return;
+  }
   const combo = keyCombo(e);
   const action = [...commands,...(reader ? reading : [])].find(c => c[1] && c[1] === combo)?.[2];
   if (!action) return;
@@ -510,21 +582,64 @@ $("sample").onclick = run(async () => {
 for (const type of ["file","mandu"]) $(type).onclick = () => {
   $("picker").value = ""; $("picker").dataset.type = type; $("picker").click();
 };
+async function importFile(f, type) {
+  if (f.size > 16*1024*1024) throw new Error(f.name + " 超过 16 MiB");
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  const encoding = bytes[0]===255 && bytes[1]===254 ? "utf-16le" : bytes[0]===254 && bytes[1]===255 ? "utf-16be" : "utf-8";
+  const text = new TextDecoder(encoding,{fatal:true}).decode(bytes);
+  if (type === "mandu" || text.includes("[[LEAF-MARK-V1]]")) {
+    await flush();
+    const r = await request("mandu",{text});
+    notify("新增 " + r.added + " 条标注，跳过 " + r.skipped + " 条重复，异常 " + r.invalid + " 条");
+    return null;
+  }
+  return request("file",{text,title:f.name.replace(/\.[^.]*$/,""),markdown:!f.name.toLowerCase().endsWith(".txt")});
+}
 $("picker").onchange = run(async e => {
   const f = e.target.files[0];
   if (!f) return;
   $("addBox").close();
-  if (f.size > 16*1024*1024) throw new Error("文件超过 16 MiB");
-  const bytes = new Uint8Array(await f.arrayBuffer());
-  const encoding = bytes[0]===255 && bytes[1]===254 ? "utf-16le" : bytes[0]===254 && bytes[1]===255 ? "utf-16be" : "utf-8";
-  const text = new TextDecoder(encoding,{fatal:true}).decode(bytes);
-  if (e.target.dataset.type === "mandu" || text.includes("[[LEAF-MARK-V1]]")) {
-    await flush();
-    const r = await request("mandu",{text});
-    await afterImport();
-    notify("新增 " + r.added + " 条标注，跳过 " + r.skipped + " 条重复，异常 " + r.invalid + " 条");
-  } else {
-    await afterImport(await request("file",{text,title:f.name.replace(/\.[^.]*$/,""),markdown:!f.name.toLowerCase().endsWith(".txt")}));
+  await afterImport(await importFile(f, e.target.dataset.type));
+});
+// Drop TXT / Markdown files anywhere on the window to import them.
+const dropHint = node("div", "松开以导入到书架", "dropHint");
+dropHint.hidden = true;
+document.body.append(dropHint);
+let dragDepth = 0;
+addEventListener("dragenter", e => {
+  if (!e.dataTransfer?.types.includes("Files")) return;
+  dragDepth++;
+  dropHint.hidden = false;
+});
+addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; dropHint.hidden = true; } });
+addEventListener("dragover", e => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); });
+addEventListener("drop", run(async e => {
+  dragDepth = 0;
+  dropHint.hidden = true;
+  const files = [...(e.dataTransfer?.files || [])]
+    .filter(f => /\.(txt|md|markdown)$/i.test(f.name));
+  if (!files.length) return;
+  e.preventDefault();
+  let last = null;
+  for (const f of files) last = await importFile(f) || last;
+  await afterImport(last);
+  if (files.length > 1) notify("已导入 " + files.length + " 个文件");
+}));
+// Pasting a link opens clipping with it filled in; pasting long text opens the add box.
+addEventListener("paste", e => {
+  if (document.querySelector("dialog[open]")) return;
+  if (e.target?.matches?.("input,textarea,select,[contenteditable]")) return;
+  const text = e.clipboardData?.getData("text")?.trim() || "";
+  if (/^https?:\/\/\S+$/.test(text)) {
+    e.preventDefault();
+    $("capture").click();
+    const url = $("clipUrl");
+    if (url) { url.value = text; url.focus(); url.select(); }
+  } else if (text.length > 200) {
+    e.preventDefault();
+    $("text").value = text;
+    $("addBox").showModal();
+    $("title").focus();
   }
 });
 $("restore").onclick = () => $("import").click();

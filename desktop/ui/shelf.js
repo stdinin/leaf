@@ -10,6 +10,26 @@ const categoryTones = [
   ["栗色","#e4d7c8"],["灰白","#e6e6e6"]
 ];
 
+// Highlight search terms inside titles and previews.
+function marked(text) {
+  const terms = $("search").value.trim().toLowerCase().split(/\s+/).filter(t=>t.length>1);
+  if (!terms.length) return [text];
+  const lower = text.toLowerCase(), parts = [];
+  let at = 0;
+  while (at < text.length) {
+    let best = -1, len = 0;
+    for (const t of terms) {
+      const i = lower.indexOf(t, at);
+      if (i >= 0 && (best < 0 || i < best)) { best = i; len = t.length; }
+    }
+    if (best < 0) break;
+    if (best > at) parts.push(text.slice(at, best));
+    parts.push(node("mark", text.slice(best, best+len), "hit"));
+    at = best + len;
+  }
+  if (at < text.length) parts.push(text.slice(at));
+  return parts.length ? parts : [text];
+}
 function menuAt(x,y,items) {
   const box = $("menu");
   if (box.open) box.close();
@@ -81,9 +101,12 @@ function decorateCategory(b,name,order,colors) {
 function drawFacets() {
   const q = $("facetQuery").value.trim().toLowerCase();
   const colors = new Map(storedArray("categoryColors"));
+  const facetCounts = {cat:new Map(),tag:new Map()};
+  for (const a of shelf) for (const key of ["cat","tag"])
+    for (const value of split(a[key]))
+      facetCounts[key].set(value,1+(facetCounts[key].get(value)||0));
   for (const [key,id] of [["cat","categories"],["tag","tags"]]) {
-    const counts = new Map();
-    for (const a of shelf) for (const value of split(a[key])) counts.set(value,1+(counts.get(value)||0));
+    const counts = facetCounts[key];
     if (filter===key) $("filterName").textContent = facet;
     const order = key==="cat" ? [...new Set([...storedArray("categoryOrder"),...counts.keys()])] : [...counts.keys()];
     const buttons = [];
@@ -170,7 +193,8 @@ async function batchArticles(ids,op,value) {
       reader?.updateInfo();
       paint();
     }
-    notify((op==="trash"?"已移入回收站":op==="restore"?"已还原":"已更新")+" · "+ids.length+" 篇");
+    notify((op==="trash"?"已移入回收站":op==="restore"?"已还原":"已更新")+" · "+ids.length+" 篇",
+      false, op==="trash" ? "撤销" : null, () => batchArticles(ids,"restore"));
   } finally { pendingBatch = false; }
 }
 function confirmBatch(ids,op) {
@@ -260,7 +284,13 @@ function drawShelf(shown) {
   list.replaceChildren();
   $("multi").disabled = !shown.length;
   if (!shown.length) {
-    list.append(node("p",$("search").value?"没有匹配的文章":filter==="trash"?"回收站是空的":filter==="all"?"书架还是空的":"这个列表暂无文章"));
+    const empty = node("div","","emptyState");
+    const searching = $("search").value;
+    empty.append(node("p",searching?"没有匹配的文章":filter==="trash"?"回收站是空的":filter==="all"?"书架还是空的":"这个列表暂无文章"));
+    empty.append(node("small",searching?"换个关键词，或检查分类与标签筛选"
+      :filter==="trash"?"移入回收站的文章会出现在这里，可以随时还原"
+      :"把 TXT / Markdown 文件拖进窗口，或粘贴链接剪藏一篇文章"));
+    list.append(empty);
     selectUI();
     return;
   }
@@ -269,7 +299,8 @@ function drawShelf(shown) {
   function append(n) {
     const rows = document.createDocumentFragment();
     for (const a of collection.slice(shelfRows.size,shelfRows.size+n)) {
-      const b = node("button","","item"+(a.id===active?.id?" active":""));
+      const b = node("button","","item"+(a.id===active?.id?" active":"")+(a.done?" done":""));
+      b.title = a.title;
       shelfRows.set(a.id,b);
       b.dataset.id = a.id;
       if (selecting) b.setAttribute("aria-pressed",selected.has(a.id));
@@ -278,9 +309,14 @@ function drawShelf(shown) {
       meta.append(source);
       if (a.marks) meta.append(node("span",a.marks+" 条标注","markCount"));
       if (a.time>0) {
-        const time = new Date(a.time);
-        const format = time.getFullYear()===new Date().getFullYear() ? shortDate : longDate;
-        const stamp = node("time",format.format(time),"stamp");
+        const time = new Date(a.time), now = new Date();
+        const day = 86400000;
+        const startOf = d => new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime();
+        const diff = Math.round((startOf(now)-startOf(time))/day);
+        const label = diff===0 ? time.toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit",hour12:false})
+          : diff===1 ? "昨天"
+          : (time.getFullYear()===now.getFullYear() ? shortDate : longDate).format(time);
+        const stamp = node("time",label,"stamp");
         stamp.title = time.toLocaleString("zh-CN");
         meta.append(stamp);
       }
@@ -297,13 +333,34 @@ function drawShelf(shown) {
         img.className = "thumbnail";
         img.dataset.id = a.id;
         img.dataset.name = a.thumb;
+        img.onload = () => img.classList.add("loaded");
         img.onerror = () => { if (img.src) img.hidden=true; };
         text.append(img);
         thumbObserver.observe(img);
       }
-      text.append(node("strong",(a.star?"★  ":"")+a.title));
-      if (a.preview) text.append(node("span",a.preview,"desc"));
+      const head = node("strong","");
+      if (a.star) head.append(node("span","★","starMark"));
+      head.append(...marked(a.title));
+      text.append(head);
+      if (a.preview) {
+        const desc = node("span","","desc");
+        desc.append(...marked(a.preview));
+        text.append(desc);
+      }
       b.append(text,meta);
+      if (filter!=="trash") {
+        const quick = node("span","","quick");
+        for (const [label,title,act] of [
+          [a.star?"★":"☆",a.star?"取消收藏":"收藏",()=>batchArticles([a.id],"star",!a.star)],
+          ["✓",a.done?"标为待读":"标为已读",()=>batchArticles([a.id],"done",!a.done)],
+          ["···","更多操作",e=>manageArticles(e.clientX,e.clientY,[a.id],a)]]) {
+          const q = node("span",label,"quickBtn"+(label==="★"||(label==="✓"&&a.done)?" on":""));
+          q.title = title;
+          q.onclick = run(e=>{ e.stopPropagation(); act(e); });
+          quick.append(q);
+        }
+        b.append(quick);
+      }
       b.onclick = run(e=>{
         if (selecting || e.ctrlKey || e.shiftKey) return toggleSelection(a,e.shiftKey);
         if (filter==="trash") {
@@ -384,5 +441,23 @@ function initShelf() {
     if (!selecting || document.querySelector("dialog[open]") || e.target.matches("input,textarea,select")) return;
     if (e.key==="Escape") endSelection();
     if (e.ctrlKey && e.key==="a") { e.preventDefault(); $("selectAll").click(); }
+  });
+  // Arrow keys and j/k walk the shelf list when focus is inside it.
+  document.addEventListener("keydown",e=>{
+    if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.querySelector("dialog[open]")) return;
+    const el = document.activeElement;
+    if (!el?.closest?.("#list")) return;
+    const items = [...$("list").querySelectorAll(".item")];
+    const at = items.indexOf(el);
+    let next;
+    if (e.key==="ArrowDown" || e.key==="j") next = items[Math.min(items.length-1,at+1)];
+    else if (e.key==="ArrowUp" || e.key==="k") next = items[Math.max(0,at-1)];
+    else if (e.key==="Home") next = items[0];
+    else if (e.key==="End") next = items[items.length-1];
+    if (!next || next===el) return;
+    e.preventDefault();
+    next.focus();
+    next.scrollIntoView({block:"nearest"});
   });
 }

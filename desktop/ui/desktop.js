@@ -6,6 +6,9 @@ function windowButtons() {
   if (!win) return;
   $("minimize").onclick = run(() => win.minimize());
   $("maximize").onclick = run(() => win.toggleMaximize());
+  $("titleBar").ondblclick = e => {
+    if (!e.target.closest("button")) run(() => win.toggleMaximize())();
+  };
   $("quit").onclick = run(async () => { await flush(); await win.close(); });
   const update = run(async () => {
     const maximized = await win.isMaximized();
@@ -19,7 +22,11 @@ function windowButtons() {
 }
 
 function resizeColumns() {
-  const available = innerWidth - ($("sidebar").hidden ? 0 : $("sidebar").offsetWidth) - 354;
+  const side = Math.round(Math.max(200, Math.min(480, Number(localStorage.sideGrip) ||
+    Math.min(314,Math.max(218,innerWidth*.19)))));
+  $("sidebar").style.setProperty("--sideGrip",side+"px");
+  for (const [key,v] of Object.entries({now:side,min:200,max:480})) $("sideGrip").setAttribute("aria-value"+key,v);
+  const available = innerWidth - ($("sidebar").hidden ? 0 : side) - 354;
   const hidden = document.body.classList.contains("noNav");
   const column = (id,preferred,min,max) => {
     const value = Math.round(Math.max(min, Math.min(max, Number(localStorage[id]) || preferred)));
@@ -31,8 +38,9 @@ function resizeColumns() {
   column("listGrip",Math.min(388,innerWidth*.213),228,Math.min(720,available-(hidden?0:nav)));
 }
 function splitters() {
-  for (const id of ["navGrip","listGrip"]) {
+  for (const id of ["navGrip","listGrip","sideGrip"]) {
     const grip = $(id);
+    const sign = id === "sideGrip" ? -1 : 1;
     const width = () => Number(grip.getAttribute("aria-valuenow"));
     function move(x) {
       $("resetColumns").textContent = "恢复默认宽度";
@@ -42,10 +50,10 @@ function splitters() {
     }
     grip.onpointerdown = e => {
       if (e.button !== 0) return;
-      const start = width()-e.clientX;
+      const start = width()-sign*e.clientX;
       grip.setPointerCapture(e.pointerId);
       document.body.classList.add("resizing");
-      grip.onpointermove = e => move(start+e.clientX);
+      grip.onpointermove = e => move(start+sign*e.clientX);
     };
     grip.onlostpointercapture = () => {
       grip.onpointermove = null;
@@ -54,12 +62,12 @@ function splitters() {
     grip.onkeydown = e => {
       if (!["ArrowLeft","ArrowRight"].includes(e.key)) return;
       e.preventDefault();
-      move(width()+(e.key === "ArrowLeft" ? -12 : 12));
+      move(width()+sign*(e.key === "ArrowLeft" ? -12 : 12));
     };
     grip.ondblclick = () => { localStorage.removeItem(id); resizeColumns(); };
   }
   $("resetColumns").onclick = () => {
-    for (const id of ["navGrip","listGrip"]) localStorage.removeItem(id);
+    for (const id of ["navGrip","listGrip","sideGrip"]) localStorage.removeItem(id);
     resizeColumns();
     $("resetColumns").textContent = "已恢复默认宽度";
   };

@@ -41,3 +41,12 @@ html.paged{overflow:hidden;scroll-padding:0;--gutter:40px;--head:clamp(60px,9vh,
 .paged img{max-height:calc(100vh - var(--head) - var(--foot) - 44px);object-fit:contain;break-inside:avoid}
 .paged :is(pre,table,.formula,mjx-container[display=true]){box-sizing:border-box;max-width:100%;max-height:calc(100vh - var(--head) - var(--foot) - 10px);overflow:auto;break-inside:avoid}
 #folio{position:fixed;bottom:0;left:0;width:100%;text-align:center;opacity:.55;font:12px/var(--foot) system-ui;font-variant-numeric:tabular-nums;user-select:none;pointer-events:none}
+img{border-radius:10px}
+html.night img{filter:brightness(.88)}
+blockquote{border-radius:0 10px 10px 0}
+pre{border-radius:10px}
+code{padding:.12em .35em;border-radius:5px}
+pre code{padding:0}
+th{background:#8882;text-align:left}
+tbody tr:nth-child(even){background:#8881}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
