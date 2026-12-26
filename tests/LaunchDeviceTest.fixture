@@ -1,0 +1,105 @@
+package studio.leaf.reader;
+
+import android.content.Intent;
+import android.util.Log;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+import java.util.*;
+
+/** Disposable Android app; run five times with --ei phase 0…4, force-stopping between runs. */
+final class LaunchDeviceTest {
+    private static final String TAG = "LeafLaunchTest";
+    private static final String CAT = "QA startup category";
+    private static final String LABEL = "QA startup label";
+    static void run(Main a) {
+        if (!Intent.ACTION_MAIN.equals(a.getIntent().getAction())) return;
+        int phase = a.getIntent().getIntExtra("phase", -1);
+        // Verify the production Activity restored saved values before modifying them.
+        a.screen.post(() -> {
+            try {
+                switch (phase) {
+                    case 0:
+                        requireScope(a, 0, "", "", "");
+                        require(has(a.screen, "文章") && has(a.screen, "标注"), "missing bottom tabs");
+                        require(!has(a.screen, "收藏") && !a.hub, "collection portal still on bottom bar");
+                        verifyLinks(a);
+                        a.prefs.edit()
+                            .putString(ListPicker.PREF_CUSTOM_CATS, ListPicker.encodeList(Collections.singletonList(CAT)))
+                            .putString(ListPicker.PREF_CUSTOM_TAGS, ListPicker.encodeList(Collections.singletonList(LABEL))).commit();
+                        a.chooseCategory(CAT);
+                        a.saveLaunch(a.mode, a.category, a.tag);
+                        break;
+                    case 1:
+                        requireScope(a, 0, CAT, "", CAT);
+                        a.chooseTag(LABEL);
+                        a.saveLaunch(a.mode, a.category, a.tag);
+                        break;
+                    case 2:
+                        requireScope(a, 0, "", LABEL, "# " + LABEL);
+                        a.choose(1);
+                        a.saveLaunch(a.mode, a.category, a.tag);
+                        break;
+                    case 3:
+                        requireScope(a, 1, "", "", "待读");
+                        a.saveLaunch(0, "", "");
+                        break;
+                    case 4:
+                        requireScope(a, 0, "", "", "");
+                        require(has(a.screen, "文章") && !has(a.screen, "收藏"), "reset didn't restore article screen");
+                        break;
+                    default:
+                        return;
+                }
+                // Wait for pending preferences writes, before the test driver force-stops this process.
+                a.prefs.edit().putInt("qa.lastPhase", phase).commit();
+                Log.i(TAG, "PASS phase=" + phase);
+            } catch (Throwable t) {
+                Log.e(TAG, "FAIL phase=" + phase, t);
+            }
+        });
+    }
+    private static void requireScope(Main a, int mode, String cat, String label, String heading) {
+        require(a.mode == mode && cat.equals(a.category) && label.equals(a.tag) && !a.marked && !a.hub, "incorrect restored scope");
+        require(heading.isEmpty() || has(a.screen, heading), "missing scope title " + heading);
+    }
+    private static void verifyLinks(Main a) {
+        String known = "https://www.zhihu.com/question/1/answer/1987654321098765432";
+        String alias = "http://m.zhihu.com/question/9/answer/1987654321098765432?from=share";
+        String next = "https://zhuanlan.zhihu.com/p/909";
+        a.prefs.edit().putBoolean("zhSeen" + ZhLinks.identity(known), true).commit();
+        a.storeLinks(Arrays.asList(known, alias));
+        a.routeLinks(Arrays.asList(known, alias));
+        require(a.links().isEmpty() && a.syncQueue().isEmpty() && a.sync == null && !a.flag("zhResume", ""), "repeat import touched network or queue");
+        a.storeLinks(Arrays.asList(alias, known));
+        a.checkQueuedZh = true;
+        a.drainPending();
+        require(a.links().isEmpty() && a.syncQueue().isEmpty() && a.sync == null && !a.flag("zhResume", ""), "repeat pending processing touched network or queue");
+        // Disable foreground network work just for the queue persistence assertion.
+        boolean prior = a.active;
+        a.active = false;
+        try {
+            a.routeLinks(a.urlsIn("[old](" + alias + ")[new](" + next + ")！"));
+            require(a.syncQueue().size() == 1 && a.syncQueue().containsKey(next), "new URL was not isolated");
+            require(a.sync == null && a.flag("zhResume", ""), "expected resumable offline queue");
+        } finally {
+            a.saveSyncQueue(Collections.emptyMap());
+            a.prefs.edit().remove("zhResume").remove("zhSeen" + ZhLinks.identity(known)).commit();
+            a.active = prior;
+            a.syncState("");
+        }
+        Log.i(TAG, "PASS duplicate imports, pending aliases, and incremental queue");
+    }
+    private static boolean has(View view, String text) {
+        if (view instanceof TextView && text.contentEquals(((TextView)view).getText())) return true;
+        if (text.contentEquals(view.getContentDescription() == null ? "" : view.getContentDescription())) return true;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup)view;
+            for (int i=0;i<group.getChildCount();i++) if (has(group.getChildAt(i), text)) return true;
+        }
+        return false;
+    }
+    private static void require(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+}
