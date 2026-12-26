@@ -17,7 +17,10 @@ public final class LanProbe {
                 try{
                     LanSync.Identity identity=LanIdentity.load();
                     LanWireTest.lobbyTest(root,identity,workers,InetAddress.getByName("127.0.0.1"));
-                    if(pass==0)LanWireTest.resume(root,identity,workers,InetAddress.getByName("127.0.0.1"));
+                    if(pass==0){
+                        LanWireTest.parallelDownload(root,identity);
+                        LanWireTest.resume(root,identity,workers,InetAddress.getByName("127.0.0.1"));
+                    }
                     System.out.println("PASS Android LAN "+pass);
                 }finally{workers.shutdownNow();}
             }
