@@ -837,6 +837,7 @@ final class ListPicker {
                 }
             }
             e.putString(customPrefKey, encodeList(nextCustom));
+            if (oldName.equals(app.field("launch.", fieldKey))) e.putString("launch." + fieldKey, newName);
             if ("cat".equals(fieldKey)) {
                 Map<String, Integer> colors = parseColors(app.prefs.getString(PREF_CAT_COLORS, ""));
                 Integer prevColor = colors.remove(oldName);
