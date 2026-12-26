@@ -91,9 +91,11 @@ with sync_playwright() as pl:
     assert len(a)==9,a
     pads=p.locator('nav div button:first-child').evaluate_all('(xs)=>xs.map(x=>parseInt(x.style.paddingLeft))')
     assert pads[3]==pads[6]>pads[2],pads
-    p.locator('input').uncheck()
-    assert len(p.locator('nav div button:first-child').all_text_contents())==6
-    p.evaluate('window.closePanel()')
+    # Strict mode is restored from saved outline settings, no longer a checkbox.
+    p.evaluate("window.initOutline(JSON.stringify({items:{},smart:false}));window.showOutline()")
+    strict=p.locator('#chapter-ui nav .toc-row button:first-child').all_text_contents()
+    assert len(strict)==6 and strict==['回到开头']+p.locator('#article :is(h1,h2,h3,h4,h5,h6)').all_text_contents(),strict
+    assert p.evaluate('window.closePanel()') and not p.evaluate('window.outlineOpen()')
     p.wait_for_selector('mjx-container svg',timeout=8000)
     assert p.locator('mjx-container svg').count()==2
     p.locator('#ref1').click()
