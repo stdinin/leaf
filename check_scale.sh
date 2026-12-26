@@ -6,5 +6,6 @@ set -euo pipefail
 test_dir=$(mktemp -d)
 trap 'rm -rf "$test_dir"' EXIT
 javac -encoding UTF-8 -cp "$JSON_JAR" -d "$test_dir" \
-    Archive.java ShelfIndex.java tests/ShelfScaleTest.java
+    Archive.java ShelfIndex.java ZhLinks.java tests/ZhLinksTest.java tests/ShelfScaleTest.java
+java -cp "$test_dir:$JSON_JAR" studio.leaf.reader.ZhLinksTest
 java -Xmx256m -Djava.io.tmpdir="$test_dir" -cp "$test_dir:$JSON_JAR" studio.leaf.reader.ShelfScaleTest
