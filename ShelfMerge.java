@@ -128,7 +128,7 @@ final class ShelfMerge {
         int checked=0;
         Plan plan=new Plan(shelf);
         Map<String,List<Record>> index=new HashMap<>();
-        Set<String> inTrash=new HashSet<>();
+        Map<String,Set<String>> inTrash=new HashMap<>();
         Set<String> taken=new HashSet<>();
         File[] existing=shelf.listFiles(f->f.getName().matches("(trash-)?[0-9]+"));
         if(existing==null)throw new IOException("无法读取书架");
@@ -137,7 +137,8 @@ final class ShelfMerge {
             String id=dir.getName().replaceFirst("^trash-","");
             taken.add(id);
             Record record=new Record(dir,properties(localState,id));
-            if(dir.getName().startsWith("trash-"))inTrash.add(record.key(urlKey));
+            if(dir.getName().startsWith("trash-"))
+                inTrash.computeIfAbsent(record.key(urlKey),key->new HashSet<>()).add(record.bodyHash());
             else{
                 record.localId=id;
                 index.computeIfAbsent(record.key(urlKey),key->new ArrayList<>()).add(record);
@@ -153,7 +154,6 @@ final class ShelfMerge {
             Record remote=new Record(dir,prefs);
             String key=remote.key(urlKey);
             List<Record> versions=index.computeIfAbsent(key,k->new ArrayList<>());
-            if(versions.isEmpty()&&inTrash.contains(key)){plan.trashed++;continue;}
             Record match=null;
             for(Record candidate:versions){
                 if(compatible(candidate,remote)){match=candidate;break;}
@@ -166,6 +166,12 @@ final class ShelfMerge {
                     plan.merged++;
                 }
             }else{
+                // Match desktop merge: an active version at this URL must not revive
+                // a different body explicitly moved to the local trash.
+                Set<String> trashedBodies=inTrash.get(key);
+                if(trashedBodies!=null&&(versions.isEmpty()||trashedBodies.contains(remote.bodyHash()))){
+                    plan.trashed++;continue;
+                }
                 remote.localId=dir.getName();
                 if(!taken.add(remote.localId)){
                     do{remote.localId=Long.toString(nextId++);}while(!taken.add(remote.localId));

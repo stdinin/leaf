@@ -139,11 +139,61 @@ final class ShelfMergeTest {
             JSONObject imgConflictMeta=new JSONObject(get(new File(left.dir,"990"),"meta"));
             check(imgConflictMeta.optBoolean("syncVariant")&&imgConflictMeta.optLong("syncAt")>0,"image conflict missing syncVariant/syncAt");
 
+            testTrashConflictVersions(root);
             testMarkMerging(root);
             testCollectApproxMerge(root);
             testOrderAnchorsAndCalibration();
-            System.out.println("PASS duplicate URL across devices, note union, tombstone/id merge, limit safety, newest progress, collection timestamp, collectApprox merge, order anchors/calibration, photo merge, conflicts/syncAt, trash, rollback, truncation and repeat");
+            System.out.println("PASS duplicate URL across devices, note union, tombstone/id merge, limit safety, newest progress, collection timestamp, collectApprox merge, order anchors/calibration, photo merge, conflicts/syncAt, trash/conflict resurrection, rollback, truncation and repeat");
         }finally{delete(root);}
+    }
+
+    static void testTrashConflictVersions(File root)throws Exception{
+        String url="https://example.org/trash-conflict";
+        String third="<p>对端新收到的第三个正文版本。</p>";
+        Shelf local=new Shelf(root,"trash-conflict-local"),remote=new Shelf(root,"trash-conflict-remote");
+        File active=local.add("700",url,ORIGINAL);
+        File trash=local.add("trash-701",url,EDITED);
+        // An active and a trashed version can have the same URL. The latter must stay
+        // in trash, while the active copy still receives matching peer changes.
+        put(trash,"i0","本机删除版本的离线图片");
+        String trashMarks=new JSONArray().put(new JSONObject().put("id","trash-note").put("text","本机删除版本的标注")).toString();
+        local.props.put("marks701",trashMarks);
+        remote.add("10",url,ORIGINAL);
+        remote.props.put("tag10","对端");
+        remote.add("20",url,EDITED);
+        remote.add("30",url,third);
+        File zip=new File(root,"trash-conflict.zip");
+        remote.saveZip(zip);
+        ShelfMerge.Plan plan=local.prepare(zip,new File(root,"trash-conflict-stage"));
+        check(plan.trashed==1&&plan.added==1&&plan.conflicts==1&&plan.merged==1,
+            "sync must skip trashed body even with another active version: "+plan.report());
+        plan.apply(local::save);
+        check(local.count()==2,"trashed version was resurrected into active shelf");
+        check(!new File(local.dir,"20").exists(),"peer reintroduced trash body");
+        check(get(trash,"body").equals(EDITED)&&get(trash,"i0").equals("本机删除版本的离线图片"),
+            "trash content was modified");
+        check(trashMarks.equals(local.props.get("marks701")),
+            "trash annotations were modified");
+        check(get(active,"body").equals(ORIGINAL)&&"对端".equals(local.props.get("tag700")),
+            "active copy did not merge");
+        check(get(new File(local.dir,"30"),"body").equals(third),"new conflict body was discarded");
+        ShelfMerge.Plan repeat=local.prepare(zip,new File(root,"trash-conflict-repeat"));
+        check(repeat.changes.isEmpty()&&repeat.trashed==1,"repeat merge resurrected trash or duplicated new version");
+
+        // If an active compatible copy and a trash copy share a body, merge the
+        // active one first rather than blanket-skipping the URL or hash.
+        Shelf sameLocal=new Shelf(root,"trash-same-local"),sameRemote=new Shelf(root,"trash-same-remote");
+        sameLocal.add("100",url,ORIGINAL);
+        sameLocal.add("trash-200",url,ORIGINAL);
+        sameRemote.add("300",url,ORIGINAL);
+        sameRemote.props.put("tag300","同正文");
+        File sameZip=new File(root,"trash-same.zip");
+        sameRemote.saveZip(sameZip);
+        ShelfMerge.Plan same=sameLocal.prepare(sameZip,new File(root,"trash-same-stage"));
+        check(same.added==0&&same.merged==1&&same.trashed==0,"active compatible copy was incorrectly skipped");
+        same.apply(sameLocal::save);
+        check("同正文".equals(sameLocal.props.get("tag100"))&&!sameLocal.props.containsKey("tag200"),
+            "matching active copy and trash were not kept separate");
     }
 
     static void testMarkMerging(File root)throws Exception{
