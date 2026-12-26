@@ -39,6 +39,8 @@ public final class ShelfScaleTest {
             String id = Integer.toString(i);
             File dir = Files.createDirectory(new File(shelf, id).toPath()).toFile();
             JSONObject meta = new JSONObject().put("title", "文章 " + id).put("source", "测试来源");
+            meta.put("url","https://www.zhihu.com/question/3/answer/"+id);
+            if(i%10==0)meta.put("manduExcerpts",true);
             // Exercise both stored previews and extraction from HTML.
             if (i % 2 == 0) meta.put("preview", "摘要 " + id);
             write(dir, "meta", meta.toString());
@@ -118,6 +120,7 @@ public final class ShelfScaleTest {
         write(first, "meta", raw.replace("文章 1", "新文 1"));
         Files.setLastModifiedTime(meta.toPath(), FileTime.fromMillis(body.metaModified + 5000));
         check(meta.length() == body.metaLength, "metadata fixture size");
+        check("新文 1".equals(cache.metadataOnly(first).getString("title")), "stale import metadata");
         check("新文 1".equals(cache.get(first).meta().getString("title")), "stale title");
         cache.invalidate("1");
         check(cache.size() == ARTICLES - 1, "single invalidation");
@@ -141,7 +144,26 @@ public final class ShelfScaleTest {
             start = System.nanoTime();
             verifyState(shelf, docs);
             long read = System.nanoTime() - start;
+            long begin=System.nanoTime();
+            int baseline=0;
+            for(File doc:docs){
+                JSONObject meta=cache.metadataOnly(doc);
+                if(!meta.optBoolean("manduExcerpts")&&ZhLinks.canonical(meta.optString("url"))!=null)baseline++;
+            }
+            long old=System.nanoTime()-begin;
+            for(int pass=0;pass<2;pass++){
+                begin=System.nanoTime();
+                int hits=0;
+                for(File doc:docs)if(cache.importLink(doc,"manduExcerpts")!=null)hits++;
+                check(hits==9000&&hits==baseline,"import lookup");
+                System.out.printf(Locale.ROOT,"Import lookup %d %.1f ms vs metadata copy %.1f ms%n",pass,(System.nanoTime()-begin)/1e6,old/1e6);
+            }
             verifyMutations(shelf, cache);
+            File sample=new File(shelf,"1");
+            write(sample,"meta","{\"url\":\"https://zhihu.com/p/789\"}");
+            check("https://zhuanlan.zhihu.com/p/789".equals(cache.importLink(sample,"manduExcerpts")),"changed URL");
+            write(sample,"meta","{\"url\":\"https://zhihu.com/p/789\",\"manduExcerpts\":true}");
+            check(cache.importLink(sample,"manduExcerpts")==null,"stale excerpt");
             System.out.printf(Locale.ROOT,
                 "PASS ShelfIndex JVM only (synthetic data, not Android): %d articles, %d marks%n" +
                 "Create + enumerate %.1f ms | metadata first %.1f ms, reused %.1f ms (%.1f%% of first) | read + validate state %.1f ms%n",
