@@ -115,6 +115,7 @@ final class LanWireTest {
             LanSync.Identity runtime=LanIdentity.load();
             ShelfMergeTest.check(!Arrays.equals(runtime.pin,LanIdentity.load().pin),"reused certificate");
             lobbyTest(root,runtime,workers,host);
+            parallelDownload(root,runtime);
             resume(root,runtime,workers,host);
             System.out.println("PASS TLS certificate pin and pairing token, two-way sync/receipts, durable snapshots, repeated sync and interrupted archive exchange");
         }finally{
@@ -169,6 +170,55 @@ final class LanWireTest {
             }
             System.out.println("PASS UDP device advertisement, TCP reject/accept, no-code TLS exchange, invalid IP restrictions");
         }
+    }
+
+    // A failed worker must stop ordered progress, even when later writes have already finished.
+    static void parallelDownload(File root,LanSync.Identity tls)throws Exception{
+        Side side=new Side(root,"parallel",tls);
+        File cache=side.cache(null);
+        LanSync job=new LanSync(side,new File(root,"parallel-job"));
+        List<LanBlocks.Block> blocks=new ArrayList<>();
+        byte[][] data=new byte[9][];
+        Random random=new Random(912);
+        long total=0;
+        for(int i=0;i<data.length;i++){
+            data[i]=new byte[i%2==0?LanBlocks.MAX:LanBlocks.MIN];
+            random.nextBytes(data[i]);
+            blocks.add(new LanBlocks.Block(total,data[i].length,
+                java.security.MessageDigest.getInstance("SHA-256").digest(data[i])));
+            total+=data[i].length;
+        }
+        for(int pass=0;pass<2;pass++){
+            ByteArrayOutputStream wire=new ByteArrayOutputStream();
+            LanBlocks rx=new LanBlocks(job,cache,null,null,null);
+            rx.remote.addAll(blocks);
+            BitSet need=rx.needs();
+            if(pass==1)ShelfMergeTest.check(!need.get(0)&&need.get(1),"retry did not isolate invalid block");
+            for(int i=need.nextSetBit(0);i>=0;i=need.nextSetBit(i+1))wire.write(data[i]);
+            byte[] bytes=wire.toByteArray();
+            if(pass==0)bytes[data[0].length]^=1;
+            LanBlocks reader=new LanBlocks(job,cache,null,new DataInputStream(new ByteArrayInputStream(bytes)),null);
+            reader.remote.addAll(blocks);
+            reader.down=bytes.length;
+            if(pass==0){
+                try{reader.download(need);throw new AssertionError("accepted damaged wire block");}
+                catch(IOException expected){}
+                ShelfMergeTest.check(side.downloaded==data[0].length,"progress crossed failed block");
+                ShelfMergeTest.check(!reader.part(blocks.get(1)).exists(),"damaged block persisted");
+            }else{
+                reader.download(need);
+                ShelfMergeTest.check(reader.received+rx.reused==total,"retry byte accounting");
+            }
+            int saved=0;
+            for(int i=0;i<data.length;i++){
+                File part=reader.part(blocks.get(i));
+                if(pass==0&&!part.exists())continue;
+                ShelfMergeTest.check(Arrays.equals(data[i],Files.readAllBytes(part.toPath())),"wrong cache bytes "+i);
+                saved++;
+            }
+            ShelfMergeTest.check(cache.list().length==saved,"temporary file left behind");
+        }
+        System.out.println("PASS parallel block failure, ordered progress, cleanup and cache retry");
     }
 
     static void resume(File root,LanSync.Identity tls,ExecutorService pool,InetAddress host)throws Exception{
