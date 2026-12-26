@@ -141,8 +141,9 @@ final class ShelfMergeTest {
 
             testMarkMerging(root);
             testCollectApproxMerge(root);
+            testOriginalDateMetaMerge(root);
             testOrderAnchorsAndCalibration();
-            System.out.println("PASS duplicate URL across devices, note union, tombstone/id merge, limit safety, newest progress, collection timestamp, collectApprox merge, order anchors/calibration, photo merge, conflicts/syncAt, trash, rollback, truncation and repeat");
+            System.out.println("PASS duplicate URL across devices, note union, tombstone/id merge, limit safety, newest progress, collection timestamp, collectApprox merge, original date merge, order anchors/calibration, photo merge, conflicts/syncAt, trash, rollback, truncation and repeat");
         }finally{delete(root);}
     }
 
@@ -311,6 +312,32 @@ final class ShelfMergeTest {
 
         ShelfMerge.Plan repeat=local.prepare(zip,new File(root,"approx-stage-2"));
         check(repeat.changes.isEmpty(),"approx/exact repeat sync must be idempotent");
+    }
+
+    static void testOriginalDateMetaMerge(File root)throws Exception{
+        Shelf local=new Shelf(root,"orig-local"),remote=new Shelf(root,"orig-remote");
+        File l1=local.add("10","https://zhihu.example/p/10",ORIGINAL);
+        File r1=remote.add("20","https://zhihu.example/p/10",ORIGINAL);
+        put(r1,"meta",new JSONObject(get(r1,"meta")).put("edited","2025-03-10").put("published","2024-01-05").toString());
+
+        File l2=local.add("11","https://zhihu.example/p/11",ORIGINAL);
+        File r2=remote.add("21","https://zhihu.example/p/11",ORIGINAL);
+        put(l2,"meta",new JSONObject(get(l2,"meta")).put("edited","2024-05-01").put("published","2023-08-09").toString());
+        put(r2,"meta",new JSONObject(get(r2,"meta")).put("edited","2024-09-12").put("published","2023-09-01").toString());
+
+        File zip=new File(root,"orig-dates.zip");
+        remote.saveZip(zip);
+        ShelfMerge.Plan plan=local.prepare(zip,new File(root,"orig-stage-1"));
+        check(plan.merged==2&&plan.added==0,"orig date merge count: "+plan.report());
+        plan.apply(local::save);
+
+        JSONObject m1=new JSONObject(get(l1,"meta"));
+        check("2025-03-10".equals(m1.optString("edited"))&&"2024-01-05".equals(m1.optString("published")),"missing dates populated: "+m1);
+        JSONObject m2=new JSONObject(get(l2,"meta"));
+        check("2024-09-12".equals(m2.optString("edited"))&&"2023-08-09".equals(m2.optString("published")),"newer edit + earlier publish: "+m2);
+
+        ShelfMerge.Plan repeat=local.prepare(zip,new File(root,"orig-stage-2"));
+        check(repeat.changes.isEmpty(),"orig date repeat sync must be idempotent");
     }
 
     static void testOrderAnchorsAndCalibration(){

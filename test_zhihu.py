@@ -125,7 +125,12 @@ with sync_playwright() as play:
    <div class="CollectionItem" data-collected-at="1704000000"><a href="https://zhuanlan.zhihu.com/p/201">重复项不应改序</a></div>
  </main>
  """)
- init_rows=page.evaluate(js)["rows"]
+ init_res=page.evaluate(js)
+ init_rows=init_res["rows"]
+ orig_dates=init_res["origDates"]
+ assert orig_dates["https://zhuanlan.zhihu.com/p/201"]==["2024-01-23","2021-01-07"],orig_dates
+ assert orig_dates["https://www.zhihu.com/question/2/answer/42"]==["2020-11-10","2020-09-13"],orig_dates
+ assert orig_dates["https://zhuanlan.zhihu.com/p/204"]==["","2020-09-13"],orig_dates
  expected_urls=[
   "https://zhuanlan.zhihu.com/p/201",
   "https://zhuanlan.zhihu.com/p/209",

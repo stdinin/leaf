@@ -288,7 +288,26 @@ final class ShelfMerge {
             }
         }
         if(addedAsset)updateMissing(local);
-        return addedAsset||!old.equals(local.props.toString());
+        boolean metaChanged=mergeMetaDate(local.meta,remote.meta,"edited",true)
+            |mergeMetaDate(local.meta,remote.meta,"published",false);
+        return addedAsset||metaChanged||!old.equals(local.props.toString());
+    }
+
+    static boolean mergeMetaDate(JSONObject localMeta,JSONObject remoteMeta,String key,boolean preferNewer)throws JSONException{
+        if(localMeta==null||remoteMeta==null)return false;
+        String rv=remoteMeta.optString(key,"").trim();
+        if(!rv.matches("\\d{4}-\\d{2}-\\d{2}"))return false;
+        String lv=localMeta.optString(key,"").trim();
+        if(!lv.matches("\\d{4}-\\d{2}-\\d{2}")){
+            localMeta.put(key,rv);
+            return true;
+        }
+        if(rv.equals(lv))return false;
+        if((preferNewer&&rv.compareTo(lv)>0)||(!preferNewer&&rv.compareTo(lv)<0)){
+            localMeta.put(key,rv);
+            return true;
+        }
+        return false;
     }
 
     private static boolean hasPosition(JSONObject props){

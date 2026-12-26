@@ -98,6 +98,66 @@ function storedDate(card){
  return stamp
 }
 const initialDates=new Map()
+const origDates=new Map()
+const toYmd=ms=>{
+ if(!ms||ms<Date.UTC(1995,0,1)||ms>Date.now()+86400000*2)return ''
+ return new Date(ms+8*3600000).toISOString().slice(0,10)
+}
+const parseAnyMs=raw=>{
+ if(raw==null||raw==='')return 0
+ const v=String(raw).trim()
+ if(/^\d{10}$/.test(v))return Number(v)*1000
+ if(/^\d{13}$/.test(v))return Number(v)
+ const d=collectionDate(v)
+ if(d[0])return d[0]
+ const m=v.match(/(\d{4})[-./年](\d{1,2})[-./月](\d{1,2})/)
+ if(!m)return 0
+ const y=+m[1],mo=+m[2],da=+m[3]
+ if(y<1995||y>2099||mo<1||mo>12||da<1||da>31)return 0
+ return Date.UTC(y,mo-1,da)
+}
+const putOrig=(k,ed,pub)=>{
+ if(!k||(!ed&&!pub))return
+ const cur=origDates.get(k)||['','']
+ const ne=ed&&(!cur[0]||ed>cur[0])?ed:cur[0]
+ const np=pub&&(!cur[1]||pub<cur[1])?pub:cur[1]
+ origDates.set(k,[ne,np])
+}
+const recordEntityOrig=(obj,ent)=>{
+ if(!obj||typeof obj!=='object')return
+ const cMs=parseAnyMs(obj.created_time!=null?obj.created_time:obj.createdTime!=null?obj.createdTime:obj.created)
+ const uMs=parseAnyMs(obj.updated_time!=null?obj.updated_time:obj.updatedTime!=null?obj.updatedTime:obj.updated)
+ if(!cMs&&!uMs)return
+ const pub=cMs?toYmd(cMs):''
+ const ed=(uMs&&(!cMs||uMs>cMs+60000))?toYmd(uMs):''
+ if(!ed&&!pub)return
+ const keys=[]
+ for(const f of [obj.url,obj.link,obj.href]){
+  if(typeof f==='string'){
+   const u=link({href:f})
+   if(u){keys.push(u);break}
+  }
+ }
+ const t=String(obj.type||obj.contentType||obj.targetType||'').toLowerCase()
+ const id=String(obj.id!=null?obj.id:'')
+ if(/^\d+$/.test(id)){
+  if(t==='article')keys.push('https://zhuanlan.zhihu.com/p/'+id)
+  else if(t==='pin')keys.push('https://www.zhihu.com/pin/'+id)
+  else if(t==='question')keys.push('https://www.zhihu.com/question/'+id)
+  else if(t==='answer'){
+   const q=obj.question||(ent&&ent.answers&&ent.answers[id]&&ent.answers[id].question)
+   const qid=String(q&&typeof q==='object'?q.id:q||obj.questionId||obj.question_id||'')
+   if(/^\d+$/.test(qid))keys.push('https://www.zhihu.com/question/'+qid+'/answer/'+id)
+   keys.push('/answer/'+id)
+  }
+ }
+ for(const k of keys)putOrig(k,ed,pub)
+}
+if(!index&&window.__leafOrigDates&&typeof window.__leafOrigDates==='object'){
+ for(const [k,v] of Object.entries(window.__leafOrigDates)){
+  if(Array.isArray(v))putOrig(k,v[0]||'',v[1]||'')
+ }
+}
 if(!index)try{
  const scriptEl=document.getElementById('js-initialData')
  const raw=scriptEl&&scriptEl.textContent
@@ -160,8 +220,10 @@ if(!index)try{
        const ts=pickTime([node.collected_time,node.collectedAt,node.collect_time,node.favorited_time,node.favoritedAt,
          node.created,node.created_time,node.updated_time,inner&&inner.collected_time,inner&&inner.collectedAt])
        if(ts)for(const k of resolveTarget(inner||node))putInit(k,ts)
+       if(inner)recordEntityOrig(inner,ent)
        return
      }
+     if(contentTypes.test(String(node.type||'')))recordEntityOrig(node,ent)
      const explicit=pickTime([node.collected_time,node.collectedAt,node.collect_time,node.favorited_time,node.favoritedAt])
      if(explicit)for(const k of resolveTarget(node))putInit(k,explicit)
      for(const [k,v] of Object.entries(node)){
@@ -177,7 +239,16 @@ if(!index)try{
      if(byFolder&&!Array.isArray(obj)&&folder&&folder[1]&&Object.prototype.hasOwnProperty.call(obj,folder[1]))roots.push(obj[folder[1]])
      else roots.push(obj)
    }
-   if(ent){addRoot(ent.favlists,true);addRoot(ent.favlistItems,false);addRoot(ent.collections,true);addRoot(ent.favlist,true)}
+   if(ent){
+     addRoot(ent.favlists,true);addRoot(ent.favlistItems,false);addRoot(ent.collections,true);addRoot(ent.favlist,true)
+     for(const [bucket,kind] of [[ent.answers,'answer'],[ent.articles,'article'],[ent.pins,'pin'],[ent.questions,'question']]){
+       if(bucket&&typeof bucket==='object'){
+         for(const [eid,ev] of Object.entries(bucket)){
+           if(ev&&typeof ev==='object')recordEntityOrig(Object.assign({type:kind,id:eid},ev),ent)
+         }
+       }
+     }
+   }
    if(st){addRoot(st.favlists,true);addRoot(st.favlistItems,false);addRoot(st.collections,true);addRoot(st.favlist,true)}
    for(const r of roots)walk(r,0)
  }
@@ -227,5 +298,29 @@ for(const a of candidates){
  }
 }
 const empty=!items.size&&/暂无收藏|还没有收藏|还没有创建|暂无内容|空空如也|暂无数据|尚未收藏|收藏夹为空|没有任何内容/.test(body)
-return {index,folder:folder&&folder[1],empty,next:!!next,rows:[...items].map(([url,value])=>index?(value[2]?[url,...value]:value[1]?[url,value[0],value[1]]:[url,value[0]]):value[1]?[url,...value]:[url,value[0]]),title:text(main.querySelector('h1,.CollectionDetailPageHeader-title,.CollectionHeader-title'))}
+const resolvedOrig={}
+if(!index){
+ const editRe=/(?:最后)?(?:编辑|修改|更新)(?:于|时间)?\s*[:：]?\s*(\d{4}[-./年]\d{1,2}[-./月]\d{1,2})/
+ const pubRe=/(?:发布|发表|创建)(?:于|时间)?\s*[:：]?\s*(\d{4}[-./年]\d{1,2}[-./月]\d{1,2})/
+ for(const a of candidates){
+  const u=link(a);if(!u)continue
+  const card=a.closest('.CollectionDetailPageItem,.CollectionItem,.List-item,.ContentItem,.CollectionList-item,.AnswerItem,.ArticleItem,.PinItem,[data-zop],article')
+  if(!card)continue
+  for(const el of card.querySelectorAll('.ContentItem-time,.ContentItem-time span,.ContentItem-time a,.Post-Time,time,[data-tooltip]')){
+   if(el.closest('.Comments-container'))continue
+   for(const s of [el.getAttribute('data-tooltip'),el.getAttribute('title'),text(el)]){
+    if(!s||s.length>160)continue
+    const em=s.match(editRe),pm=s.match(pubRe)
+    if(em||pm)putOrig(u,em?toYmd(parseAnyMs(em[1])):'',pm?toYmd(parseAnyMs(pm[1])):'')
+   }
+  }
+ }
+ for(const url of items.keys()){
+  const direct=origDates.get(url)
+  const m=url.match(/(\/answer\/\d+)$/)
+  const pair=direct||(m&&origDates.get(m[1]))
+  if(pair&&(pair[0]||pair[1]))resolvedOrig[url]=pair
+ }
+}
+return {index,folder:folder&&folder[1],empty,next:!!next,rows:[...items].map(([url,value])=>index?(value[2]?[url,...value]:value[1]?[url,value[0],value[1]]:[url,value[0]]):value[1]?[url,...value]:[url,value[0]]),origDates:resolvedOrig,title:text(main.querySelector('h1,.CollectionDetailPageHeader-title,.CollectionHeader-title'))}
 })()

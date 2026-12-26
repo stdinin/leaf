@@ -986,9 +986,9 @@ public class Main extends Activity {
         if(pendingJob!=null)pendingJob.close();
         syncState("");
         if(sync!=null){
-            boolean repair=sync.repairOnly;
+            boolean maintenance=sync.repairOnly||sync.datesOnly;
             sync.close();sync=null;syncState("");
-            if(repair)return;
+            if(maintenance)return;
             prefs.edit().putString("zhResult","已暂停，下次从已保存进度继续").apply();
         }
     }
@@ -1057,13 +1057,20 @@ public class Main extends Activity {
         if(pendingJob!=null)pendingJob.close();
         sync=new Zhihu(this,manual);sync.selectedRepair=selected;sync.start(Zhihu.REPAIR);
     }
+    void repairZhDates(){
+        if(!active||isDestroyed()||saving||sync!=null){note("请等当前任务结束，或先暂停导入");return;}
+        if(web!=null&&reading==null){note("请回到书架后重试");return;}
+        if(pendingJob!=null)pendingJob.close();
+        sync=new Zhihu(this,true);sync.start(Zhihu.DATES);
+    }
     void zhMenu(){
         boolean auto=flag("zhAuto",""),desktop=prefs.getBoolean("zhDesktop",true);
         boolean running=sync!=null;
         String when=prefs.getLong("zhTime",0)==0?"":new SimpleDateFormat("MM-dd HH:mm",Locale.CHINA).format(new Date(prefs.getLong("zhTime",0)))+"  ";
         String result=running?stateLabel:when+field("zhResult","");
         if(!running&&!field("zhRepairReport","").isEmpty())result+=(result.isEmpty()?"":"\n")+"正文核对 · "+field("zhRepairReport","");
-        String[] labels={"登录知乎并开启自动导入",running?(sync.repairOnly?"暂停核对正文":"暂停本次导入"):Zhihu.isPaused(prefs)?"继续导入我的收藏":"立即导入我的收藏","每次打开自动导入　"+(auto?"已开启":"已关闭"),"知乎电脑模式　"+(desktop?"已开启":"已关闭"),"打开我的收藏夹","查看已导入文章","查看待读链接","批量导入待读知乎 · "+pendingZh()+" 条","重试未成功的知乎链接","按链接清单校准收藏顺序","重置知乎已导入记录"};
+        if(!running&&!field("zhDateReport","").isEmpty())result+=(result.isEmpty()?"":"\n")+"原文日期 · "+field("zhDateReport","");
+        String[] labels={"登录知乎并开启自动导入",running?(sync.repairOnly?"暂停核对正文":sync.datesOnly?"暂停补全日期":"暂停本次导入"):Zhihu.isPaused(prefs)?"继续导入我的收藏":"立即导入我的收藏","每次打开自动导入　"+(auto?"已开启":"已关闭"),"知乎电脑模式　"+(desktop?"已开启":"已关闭"),"打开我的收藏夹","查看已导入文章","查看待读链接","批量导入待读知乎 · "+pendingZh()+" 条","重试未成功的知乎链接","按链接清单校准收藏顺序","重置知乎已导入记录"};
         LinearLayout panel=stack(false);pad(panel,20,8);
         TextView title=label("知乎收藏",19,INK,true);pad(title,2,8);panel.addView(title);
         if(!result.isEmpty()){TextView report=label(result,13,MUTED,false);pad(report,2,5);panel.addView(report);}
@@ -1082,7 +1089,8 @@ public class Main extends Activity {
                 if(k==1){
                     if(running){
                         boolean repair=sync!=null&&sync.repairOnly;
-                        if(repair){pauseSync();prefs.edit().putBoolean("zhChecked07",true).apply();}
+                        boolean dates=sync!=null&&sync.datesOnly;
+                        if(repair||dates){pauseSync();if(repair)prefs.edit().putBoolean("zhChecked07",true).apply();}
                         else{sync.pauseByUser();sync=null;syncState("");}
                         home();
                     }
@@ -1090,7 +1098,7 @@ public class Main extends Activity {
                 }
                 if(k==2){
                     prefs.edit().putBoolean("zhAuto",!auto).apply();syncOnReturn=false;zhPendingAuto=false;
-                    if(auto){if(sync!=null&&!sync.repairOnly){sync.pauseByUser();sync=null;syncState("");}else pauseSync();Zhihu.setPaused(prefs,false);prefs.edit().putBoolean("zhResume",false).apply();home();note("已关闭自动导入");}
+                    if(auto){if(sync!=null&&!sync.repairOnly&&!sync.datesOnly){sync.pauseByUser();sync=null;syncState("");}else pauseSync();Zhihu.setPaused(prefs,false);prefs.edit().putBoolean("zhResume",false).apply();home();note("已关闭自动导入");}
                     else{Zhihu.setPaused(prefs,false);startSync(true,Zhihu.ROOT);}
                 }
                 if(k==3){prefs.edit().putBoolean("zhDesktop",!desktop).apply();zhMenu();}
@@ -1119,6 +1127,9 @@ public class Main extends Activity {
                 panel.addView(rule(),MATCH,1);
                 TextView fix=action("修复异常正文",()->{d.dismiss();repairZh(null,true);});
                 fix.setGravity(Gravity.CENTER_VERTICAL);pad(fix,2,11);panel.addView(fix);
+                panel.addView(rule(),MATCH,1);
+                TextView fixDates=action("补全知乎原文日期",()->{d.dismiss();repairZhDates();});
+                fixDates.setGravity(Gravity.CENTER_VERTICAL);pad(fixDates,2,11);panel.addView(fixDates);
             }
         }
         d.show();

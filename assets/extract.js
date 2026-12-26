@@ -573,25 +573,37 @@ function extractOrigDate(){
   const bn=q('.opus-module-author__pub__text,.publish-text,.article-read-info')
   if(bn)published=fmtDate(bn.textContent)
  }
+ if(!published&&site==='36kr.com'){
+  const kr=q('.item-time,.article-time,.kr-article-time')
+  if(kr)published=fmtDate(kr.textContent)
+ }
+ if(!published&&site==='douban.com'){
+  const db=q('.create-time,.pubtime')
+  if(db)published=fmtDate(db.textContent)
+ }
  if(!multiZh){
+  let rawMod='',rawPub=''
   if(!edited){
    for(const sel of ['meta[property="article:modified_time"]','meta[property="og:updated_time"]','meta[name="lastmod"]','meta[itemprop="dateModified"]']){
-    const m=q(sel);if(m&&m.content){edited=fmtDate(m.content);if(edited)break}
+    const m=q(sel);if(m&&m.content){rawMod=m.content.trim();edited=fmtDate(rawMod);if(edited)break}
    }
   }
-  if(!published){
+  if(!published&&site!=='36kr.com'){
    for(const sel of ['meta[property="article:published_time"]','meta[name="publishdate"]','meta[name="pubdate"]','meta[itemprop="datePublished"]','meta[name="DC.date.issued"]','meta[name="parsely-pub-date"]']){
-    const m=q(sel);if(m&&m.content){published=fmtDate(m.content);if(published)break}
+    const m=q(sel);if(m&&m.content){rawPub=m.content.trim();published=fmtDate(rawPub);if(published)break}
    }
   }
+  if(rawMod&&rawPub&&rawMod===rawPub)edited=''
   if(!edited||!published){
    for(const sc of document.querySelectorAll('script[type="application/ld+json"]')){
     try{
      const walk=node=>{
       if(!node||typeof node!=='object')return
       if(Array.isArray(node)){node.forEach(walk);return}
-      if(!edited&&node.dateModified)edited=fmtDate(node.dateModified)
-      if(!published&&(node.datePublished||node.dateCreated))published=fmtDate(node.datePublished||node.dateCreated)
+      const dm=node.dateModified?String(node.dateModified).trim():''
+      const dp=(node.datePublished||node.dateCreated)?String(node.datePublished||node.dateCreated).trim():''
+      if(!published&&dp)published=fmtDate(dp)
+      if(!edited&&dm&&dm!==dp)edited=fmtDate(dm)
       if(node['@graph'])walk(node['@graph'])
      }
      walk(JSON.parse(sc.textContent||''))
@@ -600,7 +612,7 @@ function extractOrigDate(){
    }
   }
   if(!published){
-   for(const sel of ['#post-date','.post-date','.publish-time','.article-time','.bar-content .time','time[datetime]']){
+   for(const sel of ['#post-date','.post-date','.publish-time','.article-time','.item-time','.create-time','.bar-content .time','time[datetime]']){
     const el=q(sel)
     if(el&&!el.closest(skipSel)){published=fmtDate(el.getAttribute('datetime')||el.textContent);if(published)break}
    }
