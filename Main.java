@@ -25,7 +25,7 @@ public class Main extends Activity {
     int PAPER=0xffffffff,INK=0xff080808,GREEN=0xff141414,MUTED=0xff797979;
     static final int MATCH=-1,WRAP=-2;
     static final String OFFLINE="https://leaf.invalid/";
-    static final Pattern LINK=Pattern.compile("https?://[^\\s<>【】《》「」。，]+",Pattern.CASE_INSENSITIVE);
+    static final Pattern LINK=ZhLinks.TEXT_URL;
     LinearLayout screen;
     WebView web;
     SharedPreferences prefs;
@@ -147,10 +147,6 @@ public class Main extends Activity {
     void openXFocus(){hub=true;marked=false;pauseSync();reset();xFocus=new XFocus(this);immersive(getWindow());screen.requestApplyInsets();xFocus.open();}
     void openDyFocus(){hub=true;marked=false;pauseSync();reset();dyFocus=new DyFocus(this);immersive(getWindow());screen.requestApplyInsets();dyFocus.open();}
     void openZhFocus(){hub=true;marked=false;pauseSync();reset();zhFocus=new ZhFocus(this);immersive(getWindow());screen.requestApplyInsets();zhFocus.open();}
-    void openHub(){
-        if(hub&&hubList!=null){hubList.smoothScrollTo(0,0);return;}
-        hub=true;marked=false;offset=0;home();
-    }
     ScrollView hubList;
     int hubScroll;
     TextView hubSync,hubQueue;
@@ -235,6 +231,11 @@ public class Main extends Activity {
             if(items().length==0)prefs.edit().putBoolean("zhChecked07",true).apply();
             if(items().length==0||new File(shelf,"1").exists())sample();
             prefs.edit().putBoolean("init020",true).apply();
+        }
+        if(Intent.ACTION_MAIN.equals(getIntent().getAction())){
+            mode=prefs.getInt("launchMode",0);
+            if(mode<0||mode>=filters.length)mode=0;
+            category=field("launch.","cat");tag=field("launch.","tag");
         }
         home();autoBackup();
         if(state!=null){exportId=state.getString("exp","");photo=state.getString("pic","");}
@@ -462,13 +463,13 @@ public class Main extends Activity {
         Dialog dlg=new Dialog(this,dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
         LinearLayout col=stack(false);col.setBackgroundColor(PAPER);
         TextView name=label("拾页",22,INK,true);pad(name,22,23);col.addView(name);col.addView(rule(),MATCH,1);
-        String[] entries={"文章","选择列表","收藏平台","标注","知乎离线同步","待读链接","批量整理","回收站","列表设置","颜色主题 · 夜间模式","网站与登录","备份与导出","局域网同步","阅读示例"};
-        String[] keys={"inbox","switch","bookmark","list","bookmark","time","check","trash","tune","moon","globe","archive","offline","file"};
+        String[] entries={"文章","选择列表","默认打开","标注","知乎离线同步","待读链接","批量整理","回收站","列表设置","颜色主题 · 夜间模式","网站与登录","备份与导出","局域网同步","阅读示例"};
+        String[] keys={"inbox","switch","grid","list","bookmark","time","check","trash","tune","moon","globe","archive","offline","file"};
         for(int i=0;i<entries.length;i++){
             int idx=i;if(i==4||i==8)col.addView(rule(),MATCH,1);
             LinearLayout r=stack(true);pad(r,22,0);
             r.addView(icon(keys[i],entries[i],20,INK,null));TextView t=label(entries[i],15,INK,false);pad(t,18,0);r.addView(t);
-            boolean current=i==0&&!hub&&!marked||i==2&&hub&&!marked||i==3&&marked;
+            boolean current=i==0&&!hub&&!marked||i==3&&marked;
             if(current){
                 LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(MATCH,dp(48));
                 rp.setMargins(dp(10),0,dp(10),0);r.setLayoutParams(rp);r.setPadding(dp(12),0,dp(12),0);
@@ -476,7 +477,7 @@ public class Main extends Activity {
                     android.content.res.ColorStateList.valueOf(dark?0x22ffffff:0x14000000),shape(SURFACE,12),shape(Color.WHITE,12)));
             }else pressable(r,0);
             r.setOnClickListener(v->{dlg.dismiss();
-                if(idx==0)choose(0);else if(idx==1)ListPicker.show(this);else if(idx==2)openHub();else if(idx==3){hub=false;marked=true;offset=0;home();}
+                if(idx==0)choose(0);else if(idx==1)ListPicker.show(this);else if(idx==2)launchOptions();else if(idx==3){hub=false;marked=true;offset=0;home();}
                 else if(idx==4)zhMenu();else if(idx==5)pending();else if(idx==6)batch();else if(idx==7)trashMenu();
                 else if(idx==8)listOptions();else if(idx==9)appearanceMenu();else if(idx==10)settings();else if(idx==11)storageMenu();
                 else if(idx==12)lanMenu();else sample();
@@ -485,6 +486,24 @@ public class Main extends Activity {
         ScrollView sc=new ScrollView(this);sc.addView(col);dlg.setContentView(sc);
         Window w=dlg.getWindow();w.setGravity(Gravity.LEFT);w.setBackgroundDrawable(shape(Color.TRANSPARENT,0));w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.32f);
         dlg.setCanceledOnTouchOutside(true);dlg.show();immersive(w);w.setLayout(Math.min(dp(290),(int)(getResources().getDisplayMetrics().widthPixels*.8)),MATCH);
+    }
+    String scopeName(int index,String catName,String tagName){
+        if(!catName.isEmpty())return "分类 · "+catName;
+        if(!tagName.isEmpty())return "标签 · "+tagName;
+        return index>0&&index<filters.length?filters[index]:"全部文章";
+    }
+    void launchOptions(){
+        String saved=scopeName(prefs.getInt("launchMode",0),field("launch.","cat"),field("launch.","tag"));
+        String current=scopeName(mode,category,tag);
+        dialogBuilder().setTitle("默认打开 · "+saved)
+            .setMessage("当前列表为「"+current+"」。设为启动页后，下次打开拾页时直接进入。搜索词不会保存。")
+            .setPositiveButton("设为当前列表",(d,k)->saveLaunch(mode,category,tag))
+            .setNeutralButton("恢复全部",(d,k)->saveLaunch(0,"",""))
+            .setNegativeButton("选择列表",(d,k)->ListPicker.show(this)).show();
+    }
+    void saveLaunch(int index,String catName,String tagName){
+        prefs.edit().putInt("launchMode",index).putString("launch.cat",catName).putString("launch.tag",tagName).apply();
+        note("启动时打开"+scopeName(index,catName,tagName));
     }
     void listOptions(){
         String[] opts={"紧凑列表","显示来源和字数","显示阅读进度","使用系统字体"};
@@ -508,10 +527,14 @@ public class Main extends Activity {
         if(checkQueuedZh){
             checkQueuedZh=false;
             ArrayList<String> zh=new ArrayList<>();
-            for(String u:queued){
+            if(queued.removeIf(u->{
                 String link=Zhihu.canonical(u);
-                if(link!=null&&!flag("zhFailed",Zhihu.identity(link)))zh.add(link);
-            }
+                if(link==null)return false;
+                String key=Zhihu.identity(link);
+                if(flag("zhSeen",key))return true;
+                if(!flag("zhFailed",key))zh.add(link);
+                return false;
+            }))storeLinks(queued);
             if(!zh.isEmpty()){
                 LinkedHashMap<String,String> batch=syncQueue();
                 for(String link:zh)batch.putIfAbsent(link,"");
@@ -601,7 +624,6 @@ public class Main extends Activity {
             else if(mode!=0||!category.isEmpty()||!tag.isEmpty()||!query.isEmpty())choose(0);
             else if(listing!=null)listing.setSelection(0);
         });
-        barItem(foot,"bookmark","收藏",hub&&!marked,this::openHub);
         barItem(foot,"list","标注",marked,()->{if(marked&&listing!=null){listing.smoothScrollToPosition(0);return;}hub=false;marked=true;offset=0;home();});
         body.addView(foot,new FrameLayout.LayoutParams(MATCH,dp(60),Gravity.BOTTOM));
         ImageView add=button("add","添加文章",this::addSheet);add.setOnLongClickListener(x->{input("");return true;});pad(add,14,14);
@@ -859,7 +881,7 @@ public class Main extends Activity {
     Zhihu sync;
     boolean syncOnReturn;
     volatile boolean active;
-    final ExecutorService imageWorker=Executors.newFixedThreadPool(2);
+    final ExecutorService imageWorker=Executors.newFixedThreadPool(5);
     final Set<String> inFlight=Collections.synchronizedSet(new HashSet<>());
     boolean importing;
     int pendingZhCount=-1;
@@ -871,16 +893,25 @@ public class Main extends Activity {
     }
     void startDirect(Collection<String> source){
         if(saving){note("正在保存，请稍后重试");return;}
-        LinkedHashMap<String,String> selected=new LinkedHashMap<>();
-        for(String item:source){
-            String url=Zhihu.canonical(normalize(item));
-            if(url!=null)selected.putIfAbsent(url,"");
+        startDirect(new ZhLinks.Batch(source,key->flag("zhSeen",key)));
+    }
+    void startDirect(ZhLinks.Batch batch){
+        if(saving){note("正在保存，请稍后重试");return;}
+        LinkedHashMap<String,String> selected=batch.selected;
+        Set<String> duplicates=batch.duplicates;
+        if(!duplicates.isEmpty()){
+            ArrayList<String> pending=links();
+            if(pending.removeIf(link->{
+                String url=Zhihu.canonical(link);
+                return url!=null&&duplicates.contains(Zhihu.identity(url));
+            }))storeLinks(pending);
+            if(selected.isEmpty()&&syncQueue().isEmpty()){note("已全部导入，共 "+duplicates.size()+" 条");return;}
         }
         if(selected.isEmpty()&&syncQueue().isEmpty()){note("没有需要导入的知乎链接");return;}
         pauseSync();stopReview();syncOnReturn=false;
         selected.putAll(syncQueue());saveSyncQueue(selected);
         prefs.edit().putBoolean("zhResume",true).apply();
-        if(web!=null||marked||hub||mode!=0||!query.isEmpty()||!category.isEmpty()||!tag.isEmpty())choose(0);
+        if(web!=null||marked||hub||!query.isEmpty())choose(0);
         startSync(true,Zhihu.DIRECT);
     }
     void allZh(){
@@ -889,14 +920,14 @@ public class Main extends Activity {
         else startSync(true,Zhihu.ROOT);
     }
     void routeLinks(List<String> urls){
-        List<String> zh=new ArrayList<>(),rest=new ArrayList<>();
-        for(String u:urls)if(Zhihu.canonical(normalize(u))!=null)zh.add(u);else rest.add(u);
-        if(!rest.isEmpty())enqueue(rest);
-        if(!zh.isEmpty())startDirect(zh);
-        
+        routeLinks(new ZhLinks.Batch(urls,key->flag("zhSeen",key)));
+    }
+    void routeLinks(ZhLinks.Batch batch){
+        if(!batch.other.isEmpty())enqueue(batch.other);
+        if(!batch.selected.isEmpty()||!batch.duplicates.isEmpty())startDirect(batch);
     }
     ArrayList<String> urlsIn(String text){
-        ArrayList<String> rows=new ArrayList<>();Matcher m=LINK.matcher(text==null?"":text);
+        ArrayList<String> rows=new ArrayList<>();Matcher m=LINK.matcher(ZhLinks.separate(text==null?"":text));
         while(m.find()&&rows.size()<10000)rows.add(normalize(m.group()));
         return rows;
     }
@@ -966,7 +997,8 @@ public class Main extends Activity {
         offset=listing.getFirstVisiblePosition();
         home();
     }
-    void startSync(boolean manual,String start){
+    void startSync(boolean manual,String start){startSync(manual,start,false);}
+    void startSync(boolean manual,String start,boolean fullScan){
         if(manual)Zhihu.setPaused(prefs,false);
         else if(Zhihu.isPaused(prefs))return;
         if(!manual&&prefs.getLong("zhRetryAfter",0)>System.currentTimeMillis()){syncState("请求过多，稍后再试");return;}
@@ -975,7 +1007,7 @@ public class Main extends Activity {
         if(web!=null&&reading==null){syncOnReturn=true;return;}
         if(pendingJob!=null)pendingJob.close();
         checkQueuedZh=false;syncOnReturn=false;cancel=false;
-        sync=new Zhihu(this,manual);sync.start(start);
+        sync=new Zhihu(this,manual);sync.fullScan=fullScan;sync.start(start);
     }
     LinkedHashMap<String,String> syncQueue(){
         LinkedHashMap<String,String> rows=new LinkedHashMap<>();
@@ -1081,6 +1113,9 @@ public class Main extends Activity {
                 }
             });row.setGravity(Gravity.CENTER_VERTICAL);pad(row,2,11);panel.addView(row);
             if(i==1&&!running){
+                panel.addView(rule(),MATCH,1);
+                TextView scan=action("完整检查所有收藏夹",()->{d.dismiss();startSync(true,Zhihu.ROOT,true);});
+                scan.setGravity(Gravity.CENTER_VERTICAL);pad(scan,2,11);panel.addView(scan);
                 panel.addView(rule(),MATCH,1);
                 TextView fix=action("修复异常正文",()->{d.dismiss();repairZh(null,true);});
                 fix.setGravity(Gravity.CENTER_VERTICAL);pad(fix,2,11);panel.addView(fix);
@@ -1229,7 +1264,7 @@ public class Main extends Activity {
     static final int LINKS=88,SCAN=89,SCAN_LATER=90;
     String sourceURL="";
     String normalize(String url){
-        return url.replaceFirst("(?i)^http://","https://");
+        return url.regionMatches(true,0,"http://",0,7)?"https://"+url.substring(7):url;
     }
     String linkKey(String address){
         String zh=Zhihu.canonical(address);if(zh!=null)return "zhihu"+Zhihu.identity(zh);
@@ -1420,12 +1455,13 @@ public class Main extends Activity {
                 ArrayList<String> urls=new ArrayList<>();int chars=0;
                 for(String s;(s=r.readLine())!=null;){
                     chars+=s.length();if(chars>4000000)throw new IOException();
-                    Matcher m=LINK.matcher(s);while(m.find()){if(urls.size()>=10000)throw new IOException();urls.add(m.group());}
+                    Matcher m=LINK.matcher(ZhLinks.separate(s));while(m.find()){if(urls.size()>=10000)throw new IOException();urls.add(normalize(m.group()));}
                 }
+                ZhLinks.Batch batch=new ZhLinks.Batch(urls,key->flag("zhSeen",key));
                 runOnUiThread(()->{
                     if(isDestroyed())return;
                     if(urls.isEmpty()){note("未找到网址，请选择 UTF-8 文本");return;}
-                    routeLinks(urls);
+                    routeLinks(batch);
                 });
             }catch(Exception e){runOnUiThread(()->note("读取失败，请使用 4 MB 以内的 UTF-8 文本，最多 10000 条")); }
         });
@@ -1498,7 +1534,7 @@ public class Main extends Activity {
         dialog.getButton(-1).setOnClickListener(v->{
             String s=field.getText().toString().trim();
             ArrayList<String> batch=urlsIn(s);if(batch.size()>1){dialog.dismiss();routeLinks(batch);return;}
-            Matcher match=LINK.matcher(s);
+            Matcher match=LINK.matcher(ZhLinks.separate(s));
             s=match.find()?match.group():s;
             s=s.replaceFirst("(?i)^http://","https://");
             if(!s.contains("://"))s="https://"+s;
@@ -1509,7 +1545,7 @@ public class Main extends Activity {
             String s=field.getText().toString().trim();
             ArrayList<String> batch=urlsIn(s);
             if(batch.isEmpty()){
-                Matcher match=LINK.matcher(s);s=match.find()?match.group():s;
+                Matcher match=LINK.matcher(ZhLinks.separate(s));s=match.find()?match.group():s;
                 s=s.replaceFirst("(?i)^http://","https://");if(!s.contains("://"))s="https://"+s;
                 if(!valid(s)){field.setError("请输入有效的 HTTPS 网址");return;}
                 batch.add(s);
@@ -3300,7 +3336,7 @@ public class Main extends Activity {
                 int chars=0;
                 for(String s;(s=r.readLine())!=null;){
                     chars+=s.length();if(chars>4000000)throw new IOException("文本超过 4 MB 限制");
-                    Matcher m=LINK.matcher(s);
+                    Matcher m=LINK.matcher(ZhLinks.separate(s));
                     while(m.find()){
                         if(keys.size()>=20000)throw new IOException("链接数量超过上限");
                         String norm=normalize(m.group());
