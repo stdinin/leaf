@@ -6,7 +6,7 @@ const index=/^\/collections(?:\/mine)?$/.test(root)
 const folder=/^\/collection\/(\d+)$/.exec(root)
 const visible=e=>e&&e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden'
 const text=e=>(e&&(e.innerText||e.textContent)||'').trim()
-const body=text(document.body)
+const body=(document.body.innerText||document.body.textContent||'').slice(0,mode==='read'?undefined:700)
 if(location.hostname!=='www.zhihu.com'||location.protocol!=='https:')return {blocked:'请在知乎官网完成登录'}
 if(/^\/(signin|login|account|captcha|security|unhuman)/.test(root)||
  [...document.querySelectorAll('.SignFlow,.SignFlowHomepage,.Captcha,.Unhuman,.SignContainer,[class*=Captcha]')].some(visible)||
@@ -16,10 +16,41 @@ const skip='header,nav,aside,footer,.GlobalSideBar,.Recommendations,.Comments-co
 const main=document.querySelector(index?'.Collections-mainColumn,.CollectionsPage-mainColumn,.Profile-mainColumn':'.Collection-mainColumn,.CollectionPage-mainColumn,.CollectionDetailPage-mainColumn')||document.querySelector('main')||document.body
 const active=main.querySelector('[aria-selected=true],.Tabs-link.is-active')
 if(index&&(root==='/collections'&&!/我创建的|我的收藏夹/.test(body)||/关注|推荐/.test(text(active))))return {blocked:'请选择我创建的收藏夹'}
+if(mode==='scroll'){scrollTo(0,document.documentElement.scrollHeight);return true}
+const pager=[...main.querySelectorAll('.Pagination,.pagination,[role=navigation],nav')].find(el=>visible(el)&&/下一页|上一页/.test(text(el)))
+const next=[...(pager||main).querySelectorAll('button,a[rel=next],a.PaginationButton-next')].find(e=>visible(e)&&!e.disabled&&!e.matches('[aria-disabled=true],.is-disabled')&&(/^(下一页|加载更多|显示更多)$/.test(text(e))||e.matches('.PaginationButton-next,[rel=next]')))
+if(mode==='next'){
+ if(!next)return false
+ if(next.tagName==='A'){
+   const n=new URL(next.href,location.href)
+   if(n.origin!==location.origin||n.pathname.replace(/\/+$/,'')!==root)return false
+ }
+ next.click();return true
+}
+// A calendar day alone cannot distinguish two additions on the same day.
+let folderInfo=null
+if(index)try{
+ const script=document.getElementById('js-initialData')
+ const state=script&&JSON.parse(script.textContent).initialState
+ folderInfo=state&&state.entities&&(state.entities.favlists||state.entities.collections)
+}catch(e){}
+function folderRevision(url,box){
+ const id=url.split('/').pop()
+ const entry=folderInfo&&folderInfo[id]
+ if(!entry||String(entry.id)!==id)return ''
+ const count=entry.item_count==null?entry.itemCount:entry.item_count
+ const stamp=entry.updated_time==null?entry.updatedTime:entry.updated_time
+ if(!Number.isSafeInteger(count)||count<0||!Number.isSafeInteger(stamp))return ''
+ const ms=collectionDate(stamp)[0]
+ if(!ms||ms%86400000===0||ms>Date.now())return ''
+ const shown=box&&text(box).match(/([0-9]+)\s*条内容/)
+ if(shown&&Number(shown[1])!==count)return ''
+ return ms+'-'+count
+}
 function link(a){
  try{
   const u=new URL(a.href,location.href)
-  if(!/^https?:$/.test(u.protocol)||!['www.zhihu.com','zhihu.com','zhuanlan.zhihu.com'].includes(u.hostname))return null
+  if(!/^https?:$/.test(u.protocol)||!['www.zhihu.com','m.zhihu.com','zhihu.com','zhuanlan.zhihu.com'].includes(u.hostname))return null
   const p=u.pathname.replace(/\/+$/,'')
   if(index)return /^\/collection\/\d+$/.test(p)?'https://www.zhihu.com'+p:null
   const art=p.match(/^\/(?:p|tardis\/zm\/art)\/(\d+)$/)
@@ -179,7 +210,7 @@ for(const a of candidates){
      const box=a.closest('.SelfCollectionItem,.CollectionItem,.List-item,.Card,li,[role=listitem]')||card
      const upd=box&&text(box).match(/(\d{4}[-./年]\d{1,2}[-./月]\d{1,2}日?)\s*更新/)
      const fDate=upd?collectionDate(upd[1]+' 23:59:00')[0]:0
-     items.set(url,[title,fDate])
+     items.set(url,[title,fDate,folderRevision(url,box)])
    }
  }else{
    const container=a.closest('.CollectionDetailPageItem,.CollectionItem,.CollectionList-item,.List-item,li,[role=listitem]')||card
@@ -195,17 +226,6 @@ for(const a of candidates){
    }
  }
 }
-const pager=[...main.querySelectorAll('.Pagination,.pagination,[role=navigation],nav')].find(el=>visible(el)&&/下一页|上一页/.test(text(el)))
-const next=[...(pager||main).querySelectorAll('button,a[rel=next],a.PaginationButton-next')].find(e=>visible(e)&&!e.disabled&&!e.matches('[aria-disabled=true],.is-disabled')&&(/^(下一页|加载更多|显示更多)$/.test(text(e))||e.matches('.PaginationButton-next,[rel=next]')))
-if(mode==='next'){
- if(!next)return false
- if(next.tagName==='A'){
-   const n=new URL(next.href,location.href)
-   if(n.origin!==location.origin||n.pathname.replace(/\/+$/,'')!==root)return false
- }
- next.click();return true
-}
-if(mode==='scroll'){scrollTo(0,document.documentElement.scrollHeight);return true}
 const empty=!items.size&&/暂无收藏|还没有收藏|还没有创建|暂无内容|空空如也|暂无数据|尚未收藏|收藏夹为空|没有任何内容/.test(body)
-return {index,folder:folder&&folder[1],empty,next:!!next,rows:[...items].map(([url,value])=>index?(value[1]?[url,value[0],value[1]]:[url,value[0]]):value[1]?[url,...value]:[url,value[0]]),title:text(main.querySelector('h1,.CollectionDetailPageHeader-title,.CollectionHeader-title'))}
+return {index,folder:folder&&folder[1],empty,next:!!next,rows:[...items].map(([url,value])=>index?(value[2]?[url,...value]:value[1]?[url,value[0],value[1]]:[url,value[0]]):value[1]?[url,...value]:[url,value[0]]),title:text(main.querySelector('h1,.CollectionDetailPageHeader-title,.CollectionHeader-title'))}
 })()
