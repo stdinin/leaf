@@ -170,6 +170,38 @@ final class ShelfIndex {
 
         private final ConcurrentHashMap<String, Entry> entries = new ConcurrentHashMap<>();
 
+        // Keep a small lookup for articles without a loaded preview, including trash.
+        private static final class ImportEntry {
+            final long modified,length;
+            final String link;
+            ImportEntry(long modified,long length,String link){
+                this.modified=modified;this.length=length;this.link=link;
+            }
+        }
+        private final ConcurrentHashMap<String,ImportEntry> imports=new ConcurrentHashMap<>();
+        String importLink(File dir,String excerptFlag)throws IOException,JSONException{
+            String id=dir.getName();
+            File file=new File(dir,"meta");
+            long modified=file.lastModified(),length=file.length();
+            ImportEntry old=imports.get(id);
+            if(old!=null&&modified!=0&&modified==old.modified&&length==old.length)return old.link;
+            Entry cached=entries.get(id);
+            JSONObject raw=cached!=null&&modified!=0&&cached.metaModified==modified&&cached.metaLength==length
+                ?cached.raw:new JSONObject(readUtf8(file));
+            String link=raw.optBoolean(excerptFlag)?null:ZhLinks.canonical(raw.optString("url"));
+            imports.put(id,new ImportEntry(modified,length,link));
+            return link;
+        }
+
+        // Imports need URL and excerpt flags only. Never load a body on a cache miss.
+        JSONObject metadataOnly(File dir) throws IOException, JSONException {
+            Entry cached = entries.get(dir.getName());
+            File file = new File(dir, "meta");
+            if (cached != null && cached.metaModified == file.lastModified() && cached.metaLength == file.length())
+                return cached.meta();
+            return new JSONObject(readUtf8(file));
+        }
+
         Entry get(File dir) throws IOException, JSONException {
             String id = dir.getName();
             File metaFile = new File(dir, "meta");
@@ -193,10 +225,11 @@ final class ShelfIndex {
         }
 
         void invalidate(String id) {
-            if (id != null) entries.remove(id);
+            if (id != null) { entries.remove(id); imports.remove(id); imports.remove("trash-"+id); }
         }
 
         void clear() {
+            imports.clear();
             entries.clear();
         }
 
