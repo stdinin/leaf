@@ -131,25 +131,18 @@ final class Zhihu {
             return true;
         }
     }
+    static final java.util.regex.Pattern ARTICLE_DIR=java.util.regex.Pattern.compile("(?:trash-)?[0-9]+");
+    final Map<String,String> revisions=new HashMap<>();
+    boolean fullScan,checkingShelf,inspectAfterShelf;
     String page="",folderName="",fingerprint="",previous="";
     int serial,total,added,failed,skipped,phase,round;
     static boolean site(String address){
         if(address==null||!Main.valid(address))return false;
         Uri u=Uri.parse(address);
-        return u.getPort()==-1&&("www.zhihu.com".equals(u.getHost())||"zhuanlan.zhihu.com".equals(u.getHost())||"zhihu.com".equals(u.getHost()));
+        return u.getPort()==-1&&("m.zhihu.com".equals(u.getHost())||"www.zhihu.com".equals(u.getHost())||"zhuanlan.zhihu.com".equals(u.getHost())||"zhihu.com".equals(u.getHost()));
     }
-    static String canonical(String address){
-        if(!site(address))return null;
-        String path=Uri.parse(address).getPath().replaceFirst("/+$","");
-        if(path.matches("/(tardis/zm/art|p)/[0-9]+"))return "https://zhuanlan.zhihu.com/p/"+path.substring(path.lastIndexOf('/')+1);
-        if(path.matches("/(question/\\d+(/answer/\\d+)?|pin/\\d+)"))return "https://www.zhihu.com"+path;
-        return null;
-    }
-    static String identity(String canonical){
-        String path=Uri.parse(canonical).getPath();
-        int answer=path.indexOf("/answer/");
-        return answer>=0?path.substring(answer):path;
-    }
+    static String canonical(String address){return ZhLinks.canonical(address);}
+    static String identity(String canonical){return ZhLinks.identity(canonical);}
     static boolean isHomepage(String url){
         if(url==null)return false;
         Uri u=Uri.parse(url);
@@ -194,6 +187,21 @@ final class Zhihu {
                 if(!site(r.getUrl().toString())){later(0,()->problem("链接跳转到其他网站"));return true;}
                 return false;
             }
+            // Start once the article DOM is ready, even if slow subresources are still loading.
+            @Override public void onPageCommitVisible(WebView v,String url){
+                if(!live()||!waiting||!site(url))return;
+                if(!detail){
+                    if(sameCollection(page,url))probeCatalog(url,0);
+                    return;
+                }
+                if(!Objects.equals(page,canonical(url)))return;
+                int token=serial;
+                v.evaluateJavascript("document.readyState!=='loading' && !!document.querySelector('.RichText,.Post-RichText,.PinItem-content')",ready->{
+                    if(live()&&serial==token&&waiting&&"true".equals(ready)&&url.equals(v.getUrl())){
+                        waiting=false;inspect();
+                    }
+                });
+            }
             @Override public void onPageFinished(WebView v,String url){
                 if(!live()||!waiting||!Objects.equals(v.getUrl(),url)||"about:blank".equals(url))return;
                 if(!site(url)||Uri.parse(url).getPath().matches("/(signin|login|account|captcha|security|unhuman)(/.*)?")){
@@ -204,7 +212,7 @@ final class Zhihu {
                 }
                 if(!detail&&!sameCollection(page,url)){finish("请打开「我的收藏」后重试");return;}
                 waiting=false;
-                later(detail?80:350,()->inspect());
+                later(80,Zhihu.this::inspect);
             }
             @Override public void onReceivedHttpError(WebView w,WebResourceRequest r,WebResourceResponse res){
                 if(!live()||!r.isForMainFrame()||!Objects.equals(r.getUrl().toString(),w.getUrl())||detail&&!articleOpen)return;
@@ -229,6 +237,19 @@ final class Zhihu {
             }
         };
     }
+    // A populated, paginated DOM can be read before slow subresources finish.
+    // Keep onPageFinished as fallback for empty, unpaginated and login pages.
+    void probeCatalog(String url,int attempt){
+        if(!waiting||detail||!url.equals(browser.getUrl()))return;
+        int token=serial;
+        String selector=page.equals(ROOT)?"a[href*=\"/collection/\"]":
+            "a[href*=\"/question/\"],a[href*=\"/pin/\"],a[href*=\"/p/\"]";
+        browser.evaluateJavascript("document.readyState!=='loading' && !!document.querySelector('.Pagination,.pagination,[rel=next]') && !!document.querySelector('"+selector+"')",ready->{
+            if(!live()||token!=serial||!waiting||!url.equals(browser.getUrl()))return;
+            if("true".equals(ready)){waiting=false;inspect();}
+            else if(attempt<3)later(200,()->probeCatalog(url,attempt+1));
+        });
+    }
     void problem(String message){
         if(!live())return;
         if(!detail){finish(message);return;}
@@ -252,19 +273,22 @@ final class Zhihu {
             else if(isPaused(a.prefs)){close();if(a.sync==this){a.sync=null;a.syncState("");}a.schedulePending();return;}
         }
         onlyFolder=start.equals(ROOT)||start.equals(DIRECT)?"":start;
-        status("正在核对书架");
+        // Overlap catalog I/O with the local scan. Pending details retain priority.
+        String queue=a.field("zhQueue",""),pending=a.field("pending","");
+        boolean preload=!repairOnly&&!start.equals(DIRECT)&&!reuse&&
+            (!onlyFolder.isEmpty()||((queue.isEmpty()||queue.equals("[]"))&&(pending.isEmpty()||pending.equals("[]"))));
+        checkingShelf=preload;
+        if(preload)load(start);else status("正在核对书架");
         a.worker.execute(()->{
-            File[] files=a.shelf.listFiles(f->f.getName().matches("(trash-)?[0-9]+"));
+            File[] files=a.shelf.listFiles(f->ARTICLE_DIR.matcher(f.getName()).matches());
             if(files!=null)for(File f:files)try{
                 if(stopped)return;
-                JSONObject meta=new JSONObject(Main.read(new File(f,"meta")));
-                if(meta.optBoolean(ManduMarks.EXCERPTS))continue;
-                String link=canonical(meta.optString("url"));
-                if(repairOnly&&repairable(link)&&candidate(f,meta))repairTargets.put(link,f);
+                String link=a.metaCache.importLink(f,ManduMarks.EXCERPTS);
+                if(repairOnly&&repairable(link)&&candidate(f,a.metaCache.metadataOnly(f)))repairTargets.put(link,f);
                 if(link!=null){
                     String key=identity(link);
                     known.add(key);
-                    if(!repairOnly&&f.getName().matches("[0-9]+"))
+                    if(!repairOnly&&!start.equals(DIRECT)&&!f.getName().startsWith("trash-"))
                         catalogArticles.computeIfAbsent(key,ignored->new ArrayList<>()).add(f.getName());
                 }
             }catch(Exception ignored){}
@@ -273,6 +297,11 @@ final class Zhihu {
                 if(repairOnly){
                     for(String url:repairTargets.keySet())fresh.put(url,"");
                     beginDetails();return;
+                }
+                checkingShelf=false;
+                if(preload){
+                    if(inspectAfterShelf)inspect();
+                    return;
                 }
                 existing.addAll(known);
                 if(onlyFolder.isEmpty()){
@@ -345,6 +374,7 @@ final class Zhihu {
     }
     void inspect(){
         if(!live())return;
+        if(checkingShelf){inspectAfterShelf=true;return;}
         String current=browser.getUrl();
         if(!site(current)){finish("请登录知乎或完成验证");return;}
         if(detail){
@@ -364,7 +394,7 @@ final class Zhihu {
             catch(Exception e){problem("正文结构未识别");}
         });
     }
-    void poll(){later(detail?350:480,this::inspect);}
+    void poll(){later(detail?(round<=2?150:400):(round==0?160:480),this::inspect);}
     void catalog(JSONObject data)throws Exception{
         if(data.has("blocked")){finish(data.getString("blocked"));return;}
         JSONArray rows=data.optJSONArray("rows");
@@ -376,27 +406,35 @@ final class Zhihu {
             return;
         }
         if(rows.length()==0){nextFolder();return;}
-        String signature=rows.toString();
-        if(!previous.isEmpty()&&signature.equals(previous)){
+        String contents=rows.toString(),signature=contents+"/"+data.optBoolean("next");
+        if(!previous.isEmpty()&&contents.equals(previous)){
             if(++round<14)poll();else finish("翻页未完成，已保留进度");return;
         }
         if(!signature.equals(fingerprint)){
             if(++phase>30){finish("列表持续变化，已保留进度");return;}
             fingerprint=signature;
             browser.evaluateJavascript(script.replace("mode='read'","mode='scroll'"),null);
-            poll();return;
+            // Leave late pagination controls time to appear on an apparently final page.
+            if(data.optBoolean("next"))poll();else later(320,this::inspect);
+            return;
         }
         if(!pages.add(signature)){finish("遇到重复页，已保留进度");return;}
         if(!index&&head.isEmpty()){
             head=Main.digest(signature);
-            if(!manual&&head.equals(a.field("zhHead",page))){nextFolder();return;}
+            if(!manual&&!fullScan&&!revisions.containsKey(page)&&head.equals(a.field("zhHead",page))){nextFolder();return;}
         }
         if(!index&&data.optString("title").length()>0)folderName=data.getString("title");
         android.content.SharedPreferences.Editor dates=a.prefs.edit();
+        int before=fresh.size();
         for(int j=0;j<rows.length();j++){
             JSONArray row=rows.getJSONArray(j);String link=row.getString(0);
             if(index){
                 if(link.matches("https://www\\.zhihu\\.com/collection/[0-9]+")&&visited.add(link)){
+                    String revision=row.optString(3,"");
+                    if(!revision.isEmpty()){
+                        revisions.put(link,revision);
+                        if(!fullScan&&revision.equals(a.field("zhHeadRevision",link)))continue;
+                    }
                     folders.add(link);names.put(link,row.optString(1));
                     long updated=row.optLong(2);if(updated>0)folderDates.put(link,updated);
                 }
@@ -412,9 +450,9 @@ final class Zhihu {
             }
         }
         dates.apply();
-        remember();
+        if(fresh.size()!=before)remember();
         if(data.optBoolean("next")){
-            previous=signature;fingerprint="";round=phase=0;
+            previous=contents;fingerprint="";round=phase=0;
             int token=serial;
             browser.evaluateJavascript(script.replace("mode='read'","mode='next'"),ok->{
                 if(!live()||serial!=token)return;
@@ -422,7 +460,11 @@ final class Zhihu {
                 poll();
             });
         }else{
-            if(!index&&!head.isEmpty())a.prefs.edit().putString("zhHead"+page,head).apply();
+            if(!index&&!head.isEmpty()){
+                // Only trust a revision after all pages and their queued links have been recorded.
+                a.prefs.edit().putString("zhHead"+page,head)
+                    .putString("zhHeadRevision"+page,ZhLinks.verifiedRevision(revisions.get(page),folderOrderSeen.size())).apply();
+            }
             nextFolder();
         }
     }
@@ -509,7 +551,7 @@ final class Zhihu {
             return;
         }
         String url=fresh.keySet().iterator().next();
-        later(reuse?0:350,()->load(url));
+        later(reuse||completed==0?0:100,()->load(url));
     }
     void article(JSONObject data)throws Exception{
         String warning=data.optString("warning"),blocked=data.optString("blocked");
