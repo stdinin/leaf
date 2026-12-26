@@ -136,20 +136,45 @@ final class LanBlocks {
             out.flush();
         }
     }
+    // The socket stays ordered. Verify and persist independent blocks while reading the next.
+    int persist(Block block,byte[] data)throws Exception{
+        task.checkActive();
+        if(!MessageDigest.isEqual(MessageDigest.getInstance("SHA-256").digest(data),block.digest))
+            throw new IOException("收到的分块校验失败");
+        File tmp=File.createTempFile("partial-",".tmp",cache);
+        try{
+            try(FileOutputStream f=new FileOutputStream(tmp)){f.write(data);}
+            task.checkActive();
+            Files.move(tmp.toPath(),part(block).toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);
+            return data.length;
+        }finally{tmp.delete();}
+    }
+    void acknowledge(Future<Integer> completed)throws Exception{
+        try{received+=completed.get();}
+        catch(ExecutionException e){throw new IOException("保存同步分块失败",e.getCause());}
+        task.app.savedBlock(received);show(false);
+    }
     void download(BitSet wanted)throws Exception{
-        byte[] data=new byte[MAX];
-        MessageDigest sha=MessageDigest.getInstance("SHA-256");
-        File tmp=new File(cache,"partial.tmp");
+        if(wanted.isEmpty())return;
+        ExecutorService writers=Executors.newFixedThreadPool(3);
+        ArrayDeque<Future<Integer>> pending=new ArrayDeque<>();
         try{
             for(int i=wanted.nextSetBit(0);i>=0;i=wanted.nextSetBit(i+1)){
-                task.checkActive();Block b=remote.get(i);in.readFully(data,0,b.length);
-                sha.update(data,0,b.length);
-                if(!MessageDigest.isEqual(sha.digest(),b.digest))throw new IOException("收到的分块校验失败");
-                try(FileOutputStream f=new FileOutputStream(tmp)){f.write(data,0,b.length);}
-                Files.move(tmp.toPath(),part(b).toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);
-                received+=b.length;task.app.savedBlock(received);show(false);
+                if(pending.size()==4)acknowledge(pending.remove());
+                task.checkActive();
+                Block block=remote.get(i);
+                byte[] data=new byte[block.length];
+                in.readFully(data);
+                pending.add(writers.submit(()->persist(block,data)));
             }
-        }finally{tmp.delete();}
+            while(!pending.isEmpty())acknowledge(pending.remove());
+        }finally{
+            writers.shutdownNow();
+            boolean interrupted=false;
+            while(!writers.isTerminated())try{writers.awaitTermination(1,TimeUnit.SECONDS);}
+            catch(InterruptedException e){interrupted=true;}
+            if(interrupted)Thread.currentThread().interrupt();
+        }
     }
     void transfer(boolean host)throws Exception{
         index();
