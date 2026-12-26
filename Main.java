@@ -2294,22 +2294,9 @@ public class Main extends Activity {
                 progress.apply();
             }
         });
-        v.setOnTouchListener(new View.OnTouchListener(){
-            float x,y;
-            public boolean onTouch(View view,MotionEvent e){
-                if(e.getAction()==MotionEvent.ACTION_DOWN){x=e.getX();y=e.getY();readerInteracted[0]=true;}
-                if(e.getAction()==1){
-                    float dx=e.getX()-x,dy=e.getY()-y;
-                    if(x>view.getWidth()*.6&&dx<-dp(55)&&Math.abs(dy)<Math.abs(dx)*.65)
-                        v.evaluateJavascript("window.showOutline()",null);
-                    else if(x<view.getWidth()*.45&&dx>dp(55)&&Math.abs(dy)<Math.abs(dx)*.65){
-                        v.evaluateJavascript("(window.outlineOpen&&window.outlineOpen())?'open':'ok'",val->{
-                            if(!"\"open\"".equals(val)&&reading!=null&&web==v)readerArticleDrawer();
-                        });
-                    }
-                }
-                return false;
-            }
+        v.setOnTouchListener((view,e)->{
+            if(e.getActionMasked()==MotionEvent.ACTION_DOWN)readerInteracted[0]=true;
+            return false;
         });
     }
     File fontsDir(){File f=new File(getFilesDir(),"fonts");f.mkdirs();return f;}
@@ -2692,6 +2679,13 @@ public class Main extends Activity {
         final String key;
         final boolean preview;
         NoteBridge(String id){key="marks"+id;preview=reviewingNote;}
+        final WebView owner=web;
+        @JavascriptInterface public void openArticles(){
+            runOnUiThread(()->{
+                if(owner==web&&active&&reading!=null&&key.equals("marks"+reading)
+                        &&(sidePanel==null||sidePanel.getVisibility()!=View.VISIBLE))readerArticleDrawer();
+            });
+        }
         @JavascriptInterface public void toggle(){
             runOnUiThread(()->{
                 if(reading==null||!("marks"+reading).equals(key)||readerBottom==null)return;
@@ -3452,7 +3446,31 @@ public class Main extends Activity {
     void readerArticleDrawer(){
         if(reading==null||isDestroyed())return;
         if(readerListDlg!=null&&readerListDlg.isShowing())return;
-        Dialog dlg=new Dialog(this,dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
+        Dialog dlg=new Dialog(this,dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar){
+            float startX,startY,maxY;
+            boolean tracking;
+            @Override public boolean dispatchTouchEvent(MotionEvent ev){
+                int action=ev.getActionMasked();
+                if(action==MotionEvent.ACTION_DOWN){
+                    startX=ev.getX();startY=ev.getY();maxY=0;tracking=true;
+                }else if(action==MotionEvent.ACTION_CANCEL||ev.getPointerCount()!=1){
+                    tracking=false;
+                }else if(tracking){
+                    float distance=startX-ev.getX();
+                    maxY=Math.max(maxY,Math.abs(ev.getY()-startY));
+                    if(distance < -dp(12)||maxY>dp(10)&&maxY*1.5f>Math.abs(distance)
+                            ||ev.getEventTime()-ev.getDownTime()>650)tracking=false;
+                    if(action==MotionEvent.ACTION_UP&&tracking&&distance>=dp(40)){
+                        MotionEvent cancel=MotionEvent.obtain(ev);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        try{super.dispatchTouchEvent(cancel);}finally{cancel.recycle();}
+                        dismiss();
+                        return true;
+                    }
+                }
+                return super.dispatchTouchEvent(ev);
+            }
+        };
         readerListDlg=dlg;
         LinearLayout root=stack(false);
         GradientDrawable rootBg=shape(PAPER,0);float rr=dp(18);
@@ -3480,17 +3498,6 @@ public class Main extends Activity {
         lv.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
         lv.setVerticalScrollBarEnabled(false);
         stretch(root,lv);
-        lv.setOnTouchListener(new View.OnTouchListener(){
-            float sx,sy;
-            public boolean onTouch(View v,MotionEvent ev){
-                if(ev.getAction()==MotionEvent.ACTION_DOWN){sx=ev.getX();sy=ev.getY();}
-                if(ev.getAction()==MotionEvent.ACTION_UP){
-                    float dx=ev.getX()-sx,dy=ev.getY()-sy;
-                    if(dx<-dp(55)&&Math.abs(dy)<Math.abs(dx)*.65)dlg.dismiss();
-                }
-                return false;
-            }
-        });
 
         dlg.setContentView(root);
         Window w=dlg.getWindow();

@@ -194,9 +194,6 @@ window.showOutlineNotes=()=>{activeTab='notes';if(window.dismissNotes)window.dis
 window.refreshOutlineNotes=()=>{if(!panel.hidden){updateTabLabels();if(activeTab==='notes')renderNotes()}}
 window.dismissOutline=()=>{const was=!panel.hidden;close();return was}
 window.outlineOpen=()=>!panel.hidden
-let x0=0
-panel.addEventListener('touchstart',e=>x0=e.touches[0].clientX)
-panel.addEventListener('touchend',e=>{if(e.changedTouches[0].clientX-x0>46)close()})
 for(const event of ['click','touchstart','touchmove','touchend','pointerdown','pointerup'])host.addEventListener(event,e=>e.stopPropagation())
 document.addEventListener('click',e=>{if(e.target!==host&&!panel.hidden){e.stopImmediatePropagation();e.preventDefault();close()}},true)
 close()

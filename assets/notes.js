@@ -369,6 +369,52 @@ function dismiss(){
 window.dismissNotes=dismiss
 window.closePanel=()=>window.dismissOutline()||dismiss()
 window.canToggle=()=>!window.outlineOpen()&&sheet.hidden&&tool.hidden&&getSelection().isCollapsed&&Date.now()>block
+// Assign each touch sequence to at most one drawer. Capture also sees the outline's shadow DOM.
+let drawerSwipe=null
+function cancelDrawerSwipe(){drawerSwipe=null}
+function readerFree(){
+ return sheet.hidden&&tool.hidden&&getSelection().isCollapsed
+}
+document.addEventListener('touchstart',e=>{
+ cancelDrawerSwipe()
+ if(e.touches.length!==1||!readerFree()||e.target===ui)return
+ const t=e.touches[0],closing=window.outlineOpen()
+ const edge=Math.min(120,innerWidth*.28)
+ const direction=closing||t.clientX<=edge?1:t.clientX>=innerWidth-edge?-1:0
+ if(!direction)return
+ if(!closing){
+  if(e.target.closest('a,button,input,textarea,select,img,video,mark,sup,[contenteditable=true]'))return
+  const scroller=e.target.closest('pre,table,.formula,mjx-container')
+  if(scroller&&scroller.scrollWidth>scroller.clientWidth+1)return
+ }
+ drawerSwipe={id:t.identifier,x:t.clientX,y:t.clientY,time:e.timeStamp,top:scrollY,maxY:0,direction,closing}
+},{capture:true,passive:true})
+function trackDrawer(e){
+ const s=drawerSwipe
+ if(!s)return
+ const end=e.type==='touchend',t=end?e.changedTouches[0]:e.touches[0]
+ if(!t||t.identifier!==s.id||e.touches.length!==(end?0:1)||e.timeStamp-s.time>650||
+    !readerFree()||s.closing!==window.outlineOpen()||Math.abs(scrollY-s.top)>6){
+  cancelDrawerSwipe();return
+ }
+ const distance=(t.clientX-s.x)*s.direction
+ s.maxY=Math.max(s.maxY,Math.abs(t.clientY-s.y))
+ if(distance< -12||(s.maxY>10&&s.maxY*1.5>Math.abs(distance))){
+  cancelDrawerSwipe();return
+ }
+ if(distance>=16&&e.cancelable)e.preventDefault()
+ if(!end)return
+ cancelDrawerSwipe()
+ if(distance<40)return
+ touch()
+ if(s.closing)window.dismissOutline()
+ else if(s.direction<0)window.showOutline()
+ else if(window.LeafNotes&&LeafNotes.openArticles)LeafNotes.openArticles()
+}
+document.addEventListener('touchmove',trackDrawer,{capture:true,passive:false})
+document.addEventListener('touchend',trackDrawer,{capture:true,passive:false})
+document.addEventListener('touchcancel',cancelDrawerSwipe,true)
+document.addEventListener('selectionchange',()=>{if(!getSelection().isCollapsed)cancelDrawerSwipe()})
 shadow.querySelector('header button').onclick=dismiss
 function openSheet(title){
  window.dismissOutline();dismiss()
