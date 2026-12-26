@@ -16,6 +16,14 @@ with sync_playwright() as play:
  <a href="https://www.zhihu.com.invalid/collection/666">无关</a></div>
  <aside><h2><a href="/collection/3">推荐</a></h2></aside></main>''')
  assert len(home['rows'])==2,home
+ folder_card='<main><div class="List-item"><a href="/collection/101">Inbox</a> 12 条内容</div></main>'
+ info='<script id="js-initialData" type="application/json">{"initialState":{"entities":{"favlists":{"101":{"id":"101","item_count":12,"updated_time":1700000000}}}}}</script>'
+ stamp=read('/collections/mine',folder_card+info)['rows'][0]
+ assert stamp[3]=='1700000000000-12',stamp
+ for bad in [info.replace('12,','11,'),info.replace('1700000000','null'),info.replace('"id":"101"','"id":"102"'),'{']:
+  assert len(read('/collections/mine',folder_card+bad)['rows'][0])<4
+ assert p.evaluate(js.replace("mode='read'","mode='scroll'"))
+ print('PASS exact folder revisions, inconsistent count, missing update, mismatched ID, scroll')
  f=read('/collection/101','''<div class="CollectionPage-mainColumn"><h1>标题</h1>
  <div class="ContentItem AnswerItem" data-zop='{"type":"answer","itemId":1987654321098765432}'><h2><a href="/question/1">回答</a></h2></div>
  <div class="List-item"><h2><a href="/question/1/answer/1987654321098765432?abc">回答</a></h2><div class="RichText"><a href="/pin/6">引用</a></div></div>
